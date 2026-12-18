@@ -33,7 +33,7 @@ mixes it into the pool, and **Rotate this theme** shows nothing else.
 Don't like one picture in a theme you otherwise love? **Skip it.** Click the check next to any wallpaper and it
 stays out of rotation while the rest of the theme keeps playing.
 
-<img src="docs/images/theme.jpg" alt="A theme page with four wallpapers, one greyed out and labelled 'Skipped in rotation', under a header reading '3 of 4 wallpapers in rotation'" width="100%">
+<img src="docs/images/theme.jpg" alt="The Last Horizon theme page: four wallpapers, two greyed out and labelled 'Skipped in rotation', and an About sidebar with the author's avatar, the repo description, stars, license, tags, GitHub and Marketplace buttons, the color palette and library facts" width="100%">
 
 ### 🧭 Discover new themes
 
