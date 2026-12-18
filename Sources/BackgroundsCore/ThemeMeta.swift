@@ -7,6 +7,14 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
     public var colors: [String]?
     public var repo: URL?
     public var works: [String: String]?
+
+    public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?) {
+        self.display = display
+        self.light = light
+        self.colors = colors
+        self.repo = repo
+        self.works = works
+    }
 }
 
 /// themes.json: `{source: {key: ThemeMeta}}`. bjarneo is keyed by `normKey(theme)`, others by folder name.

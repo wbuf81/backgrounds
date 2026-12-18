@@ -1,0 +1,202 @@
+import Foundation
+import Testing
+import UniformTypeIdentifiers
+@testable import BackgroundsCore
+
+// MARK: - Parsing
+
+@Test func parsesGitHubRepoURLs() {
+    let want = GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme")
+    #expect(GitHubRepo.parse("https://github.com/HANCORE-linux/omarchy-lasthorizon-theme") == want)
+    #expect(GitHubRepo.parse("https://github.com/HANCORE-linux/omarchy-lasthorizon-theme.git") == want)
+    #expect(GitHubRepo.parse("github.com/HANCORE-linux/omarchy-lasthorizon-theme/tree/main/backgrounds") == want)
+    #expect(GitHubRepo.parse("  https://github.com/HANCORE-linux/omarchy-lasthorizon-theme/  ") == want)
+    #expect(GitHubRepo.parse("https://github.com/HANCORE-linux") == nil)
+    #expect(GitHubRepo.parse("https://example.com/a/b") == nil)
+}
+
+@Test func recognizesMarketplaceThemePages() {
+    #expect(Marketplace.themeSlug(URL(string: "https://themes.omarchy.org/themes/lasthorizon")!) == "lasthorizon")
+    #expect(Marketplace.themeSlug(URL(string: "https://themes.omarchy.org/themes/lasthorizon?x=1#top")!) == "lasthorizon")
+    #expect(Marketplace.themeSlug(URL(string: "https://themes.omarchy.org/")!) == nil)
+    #expect(Marketplace.themeSlug(URL(string: "https://themes.omarchy.org/artists")!) == nil)
+    #expect(Marketplace.themeSlug(URL(string: "https://example.com/themes/x")!) == nil)
+}
+
+@Test func readsListingFromMarketplacePage() throws {
+    let html = try String(contentsOf: fixtureURL("marketplace-lasthorizon.html"), encoding: .utf8)
+    let l = Marketplace.listing(fromHTML: html)
+    #expect(l?.repo == GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme"))
+    #expect(l?.name == "Last Horizon")
+    #expect(l?.author == "HANCORE-linux")
+}
+
+@Test func listingFromRepoAloneGetsANameFromTheRepo() {
+    let l = ThemeListing(repo: GitHubRepo(owner: "someone", name: "omarchy-tokyo-night_theme"))
+    #expect(l.name == "Tokyo Night")
+    #expect(l.author == "someone")
+    #expect(ThemeListing(repo: GitHubRepo(owner: "a", name: "omarchy-lasthorizon-theme")).name == "Lasthorizon")
+}
+
+@Test func parsesColorsToml() throws {
+    let toml = try String(contentsOf: fixtureURL("colors-lasthorizon.toml"), encoding: .utf8)
+    let c = ThemeColors(toml: toml)
+    #expect(c.isLight == false)
+    #expect(c.colors == ["#c38b7b", "#87a9b0", "#b59790", "#c4d8e2", "#a5a0b6"])
+    #expect(ThemeColors(toml: "mode = \"light\"\naccent = \"#ABCDEF\"").colors == ["#abcdef"])
+    #expect(ThemeColors(toml: "mode = \"light\"").isLight == true)
+}
+
+// MARK: - Installing
+
+final class FakeHTTP: HTTPClient, @unchecked Sendable {
+    var routes: [String: (Int, [String: String], Data)] = [:]
+    var requested: [String] = []
+    func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
+        requested.append(url.absoluteString)
+        let (code, headers, data) = routes[url.absoluteString] ?? (404, [:], Data())
+        return (data, HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: headers)!)
+    }
+}
+
+func imageData(gray: CGFloat = 0.5, type: UTType = .png) -> Data {
+    let u = tempDir().appendingPathComponent("x." + (type.preferredFilenameExtension ?? "png"))
+    writeImage(u, gray: gray, type: type)
+    return try! Data(contentsOf: u)
+}
+
+let lhRepo = GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme")
+let treeURL = "https://api.github.com/repos/HANCORE-linux/omarchy-lasthorizon-theme/git/trees/HEAD?recursive=1"
+let rawBase = "https://raw.githubusercontent.com/HANCORE-linux/omarchy-lasthorizon-theme/HEAD/"
+
+func treeJSON(_ paths: [String]) -> Data {
+    let items = paths.map { ["path": $0, "type": "blob"] } + [["path": "backgrounds", "type": "tree"]]
+    return try! JSONSerialization.data(withJSONObject: ["tree": items, "truncated": false])
+}
+
+func lhFake() -> FakeHTTP {
+    let f = FakeHTTP()
+    f.routes[treeURL] = (200, [:], treeJSON(["README.md", "colors.toml", "preview.png",
+                                             "backgrounds/BG1.jpeg", "backgrounds/BG 2.png", "backgrounds/notes.txt"]))
+    f.routes[rawBase + "backgrounds/BG1.jpeg"] = (200, [:], imageData(type: .jpeg))
+    f.routes[rawBase + "backgrounds/BG%202.png"] = (200, [:], imageData())
+    f.routes[rawBase + "colors.toml"] = (200, [:], try! Data(contentsOf: fixtureURL("colors-lasthorizon.toml")))
+    return f
+}
+
+@Test func inspectFindsOnlyImagesInBackgroundsFolder() async throws {
+    let installer = ThemeInstaller(root: tempDir(), http: lhFake())
+    let remote = try await installer.inspect(ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux"))
+    #expect(remote.imagePaths == ["backgrounds/BG 2.png", "backgrounds/BG1.jpeg"])
+    #expect(remote.colorsPath == "colors.toml")
+}
+
+@Test func installDownloadsImagesAndWritesMetadata() async throws {
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root, http: lhFake())
+    let listing = ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux")
+    #expect(installer.isInstalled(listing) == false)
+    let folder = try await installer.install(try await installer.inspect(listing))
+    #expect(folder.path == root.appendingPathComponent("HANCORE-linux/Last Horizon").path)
+    #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["BG1.jpeg", "BG 2.png"])
+    #expect(installer.isInstalled(listing))
+    let meta = MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: "HANCORE-linux", folder: "Last Horizon")
+    #expect(meta?.display == "Last Horizon")
+    #expect(meta?.light == false)
+    #expect(meta?.colors?.count == 5)
+    #expect(meta?.repo?.absoluteString == "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme")
+    // The scanner sees it, and no staging folder is left behind.
+    let themes = LibraryScanner.scan(root: root, meta: MetaIndex.load(from: root.appendingPathComponent("themes.json")),
+                                     analyzer: ImageAnalyzer(cacheDir: tempDir()))
+    #expect(themes.map(\.key) == ["HANCORE-linux/Last Horizon"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted() == ["HANCORE-linux", "themes.json"])
+}
+
+@Test func installSkipsFilesThatAreNotRealImages() async throws {
+    let f = lhFake()
+    f.routes[rawBase + "backgrounds/BG%202.png"] = (200, [:], Data("<html>not found</html>".utf8))
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root, http: f)
+    let folder = try await installer.install(try await installer.inspect(ThemeListing(repo: lhRepo)))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["BG1.jpeg"])
+}
+
+@Test func themeWithoutWallpapersIsAnError() async {
+    let f = FakeHTTP()
+    f.routes[treeURL] = (200, [:], treeJSON(["colors.toml", "preview.png"]))
+    let installer = ThemeInstaller(root: tempDir(), http: f)
+    await #expect(throws: InstallError.noWallpapers) {
+        _ = try await installer.inspect(ThemeListing(repo: lhRepo))
+    }
+}
+
+@Test func allDownloadsInvalidIsAnErrorAndLeavesNothing() async throws {
+    let f = lhFake()
+    f.routes[rawBase + "backgrounds/BG1.jpeg"] = (404, [:], Data())
+    f.routes[rawBase + "backgrounds/BG%202.png"] = (200, [:], Data("nope".utf8))
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root, http: f)
+    let remote = try await installer.inspect(ThemeListing(repo: lhRepo))
+    await #expect(throws: InstallError.noWallpapers) { _ = try await installer.install(remote) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+}
+
+@Test func rateLimitReportsResetTime() async {
+    let f = FakeHTTP()
+    f.routes[treeURL] = (403, ["x-ratelimit-remaining": "0", "x-ratelimit-reset": "1900000000"], Data())
+    let installer = ThemeInstaller(root: tempDir(), http: f)
+    await #expect(throws: InstallError.rateLimited(resetsAt: Date(timeIntervalSince1970: 1_900_000_000))) {
+        _ = try await installer.inspect(ThemeListing(repo: lhRepo))
+    }
+}
+
+@Test func inspectIsCachedPerRepo() async throws {
+    let f = lhFake()
+    let installer = ThemeInstaller(root: tempDir(), http: f)
+    _ = try await installer.inspect(ThemeListing(repo: lhRepo))
+    _ = try await installer.inspect(ThemeListing(repo: lhRepo))
+    #expect(f.requested.filter { $0 == treeURL }.count == 1)
+}
+
+@Test func folderNamesAreSafe() {
+    let installer = ThemeInstaller(root: URL(fileURLWithPath: "/lib"), http: FakeHTTP())
+    let l = ThemeListing(repo: GitHubRepo(owner: "o", name: "r"), name: "AC/DC: Live", author: "o")
+    #expect(installer.folder(for: l).path == "/lib/o/AC-DC- Live")
+}
+
+// MARK: - themes.json
+
+@Test func upsertKeepsExistingEntriesAndUsesBjarneoKeys() throws {
+    let root = tempDir()
+    try FileManager.default.copyItem(at: fixtureURL("themes.json"), to: root.appendingPathComponent("themes.json"))
+    try ThemesFile.upsert(root: root, source: "someone", folder: "New One",
+                          meta: ThemeMeta(display: "New One", light: true, colors: ["#112233"], repo: nil, works: nil))
+    try ThemesFile.upsert(root: root, source: "bjarneo", folder: "Brand New",
+                          meta: ThemeMeta(display: "Brand New", light: false, colors: nil, repo: nil, works: nil))
+    let idx = MetaIndex.load(from: root.appendingPathComponent("themes.json"))
+    #expect(idx.meta(source: "someone", folder: "New One")?.light == true)
+    #expect(idx.meta(source: "bjarneo", folder: "Brand New")?.display == "Brand New")
+    #expect(idx.meta(source: "bjarneo", folder: "Nord")?.colors?.count == 5)       // untouched
+    #expect(idx.meta(source: "tcballard", folder: "Bluechip") != nil)              // untouched
+}
+
+@Test func upsertCreatesFileWhenMissing() throws {
+    let root = tempDir()
+    try ThemesFile.upsert(root: root, source: "s", folder: "T",
+                          meta: ThemeMeta(display: "T", light: nil, colors: nil, repo: nil, works: nil))
+    #expect(MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: "s", folder: "T") != nil)
+}
+
+/// Opt-in: REAL_NETWORK=1 swift test --filter realMarketplaceInstall
+@Test func realMarketplaceInstall() async throws {
+    guard ProcessInfo.processInfo.environment["REAL_NETWORK"] != nil else { return }
+    let (html, _) = try await URLSessionHTTPClient().get(URL(string: "https://themes.omarchy.org/themes/kanso")!)
+    let listing = try #require(Marketplace.listing(fromHTML: String(decoding: html, as: UTF8.self)))
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root)
+    let remote = try await installer.inspect(listing)
+    let folder = try await installer.install(remote)
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    print("REAL:", listing.name, "by", listing.author, listing.repo.url, "→", files.count, "files:", files.sorted())
+    #expect(!files.isEmpty)
+}
