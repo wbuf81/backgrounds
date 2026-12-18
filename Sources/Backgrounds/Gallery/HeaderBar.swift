@@ -1,3 +1,4 @@
+import BackgroundsCore
 import SwiftUI
 
 /// Square dark icon button matching the segmented controls.
@@ -71,8 +72,8 @@ struct HeaderControls: View {
         HStack(spacing: 10) {
             if model.screen == .library {
                 search
-                Seg(options: [(String?.none, "All")] + model.sources.map { (Optional($0), $0) }, value: $model.source)
-                Seg(options: [(Tone.all, "All"), (.dark, "Dark"), (.light, "Light")], value: $model.tone)
+                sortMenu
+                filterMenu
             }
             Button { model.rescan() } label: {
                 Image(systemName: "arrow.clockwise")
@@ -89,6 +90,64 @@ struct HeaderControls: View {
                 .help("Settings (⌘,)")
         }
         .fixedSize()
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort By", selection: $model.browse.sort) {
+                ForEach(ThemeSort.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                Text(model.browse.sort.label)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.muted)
+            }
+        }
+        .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Sort by \(model.browse.sort.label)")
+        .help("Sort themes")
+    }
+
+    private var filterMenu: some View {
+        let b = $model.browse
+        let count = model.browse.activeFilterCount
+        return Menu {
+            Toggle(isOn: b.favoritesOnly) { Label("Favorites", systemImage: "heart") }
+            Toggle(isOn: b.inRotationOnly) { Label("In Rotation", systemImage: "arrow.clockwise") }
+            Toggle(isOn: b.discoverOnly) { Label("Added from Discover", systemImage: "safari") }
+            Divider()
+            Picker("Appearance", selection: b.tone) {
+                Text("Dark and Light").tag(Tone.all)
+                Text("Dark").tag(Tone.dark)
+                Text("Light").tag(Tone.light)
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Section("Authors") {
+                Toggle("All Authors", isOn: Binding(get: { model.browse.sources.isEmpty },
+                                                    set: { if $0 { model.browse.sources = [] } }))
+                ForEach(model.sources, id: \.self) { src in
+                    Toggle(src, isOn: Binding(
+                        get: { model.browse.sources.contains(src) },
+                        set: { on in if on { model.browse.sources.insert(src) } else { model.browse.sources.remove(src) } }))
+                }
+            }
+            if count > 0 {
+                Divider()
+                Button("Clear Filters") { model.browse.clearFilters() }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: count > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                    .font(.system(size: 12)).foregroundStyle(count > 0 ? Palette.text : Palette.muted)
+                Text(count > 0 ? "Filters · \(count)" : "Filter").monospacedDigit()
+            }
+        }
+        .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(count > 0 ? "Filters, \(count) active" : "Filter")
+        .help("Filter by favorites, rotation, appearance or author")
     }
 
     private var search: some View {

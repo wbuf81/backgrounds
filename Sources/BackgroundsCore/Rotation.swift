@@ -45,10 +45,12 @@ public enum RotationEngine {
 
     /// relPaths of all wallpapers in the selected themes, ordered by theme key then file name.
     /// Unknown keys (deleted themes) are ignored.
-    public static func pool(themes: [Theme], selected: Set<String>) -> [String] {
+    /// Every wallpaper of the selected themes, minus the ones left out individually.
+    public static func pool(themes: [Theme], selected: Set<String>, excluded: Set<String> = []) -> [String] {
         themes.filter { selected.contains($0.key) }
             .sorted { before($0.key, $1.key) }
             .flatMap { $0.wallpapers.map(\.relPath) }
+            .filter { !excluded.contains($0) }
     }
 
     /// Drops shuffle history that is no longer in the pool. Leaves `current` alone.

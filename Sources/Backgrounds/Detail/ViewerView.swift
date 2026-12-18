@@ -51,11 +51,17 @@ struct ViewerView: View {
     private func topBar(_ t: Theme, _ w: Wallpaper, _ i: Int) -> some View {
         HStack(spacing: 12) {
             Text(w.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.text)
-            Text(verbatim: "\(t.name) · \(w.pixelWidth) × \(w.pixelHeight) · \(i + 1) / \(t.wallpapers.count)")
+            Text(verbatim: "\(t.name) · \(w.pixelWidth) × \(w.pixelHeight) · \(i + 1) / \(t.wallpapers.count)\(controller.isExcluded(w.relPath) ? " · skipped in rotation" : "")")
                 .font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer()
             Button(controller.current == w.relPath ? "On your desktop" : "Set as wallpaper") { controller.setSingle(w) }
                 .buttonStyle(PanelButtonStyle(primary: true))
+            let skipped = controller.isExcluded(w.relPath)
+            Button { controller.setExcluded(w.relPath, !skipped) } label: {
+                Label(skipped ? "Skipped in Rotation" : "Skip in Rotation", systemImage: skipped ? "eye.slash.fill" : "eye.slash")
+            }
+            .buttonStyle(PanelButtonStyle())
+            .help(skipped ? "This wallpaper is left out of rotation. Click to include it again" : "Leave this wallpaper out of rotation")
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([w.url]) }
                 .buttonStyle(PanelButtonStyle())
             Button { model.viewer = nil } label: { Image(systemName: "xmark") }

@@ -21,12 +21,22 @@ struct GalleryView: View {
             if model.loaded && model.themes.isEmpty {
                 FirstRunView(model: model)
             } else if model.loaded && list.isEmpty {
-                empty("Nothing matches “\(model.query)”.")
+                VStack(spacing: 14) {
+                    empty(model.query.isEmpty ? emptyFilterText : "Nothing matches “\(model.query)”.")
+                    if model.browse.activeFilterCount > 0 {
+                        Button("Clear Filters") { model.browse.clearFilters() }.buttonStyle(PanelButtonStyle())
+                    }
+                }
+                .padding(.vertical, 90)
             } else {
                 LazyVStack(alignment: .leading, spacing: 34) {
-                    ForEach(model.sources, id: \.self) { src in
-                        let ts = list.filter { $0.source == src }
-                        if !ts.isEmpty { section(src, ts) }
+                    if model.browse.sort == .author {
+                        // Grouped by author, in the order the sort already produced.
+                        ForEach(orderedSources(list), id: \.self) { src in
+                            section(src, list.filter { $0.source == src })
+                        }
+                    } else {
+                        grid(list)
                     }
                 }
                 .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 40)
@@ -49,19 +59,34 @@ struct GalleryView: View {
                     Link(label, destination: url).font(.system(size: 12)).foregroundStyle(Palette.muted)
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
-                ForEach(ts) { t in
-                    ThemeCard(theme: t, selected: controller.settings.selected.contains(t.key),
-                              onToggle: { model.toggle(t.key) },
-                              onRotate: { model.rotateOnly(t.key) },
-                              onOpen: { model.path.append(t.key) })
-                }
+            grid(ts)
+        }
+    }
+
+    private func grid(_ ts: [Theme]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
+            ForEach(ts) { t in
+                ThemeCard(theme: t, selected: controller.settings.selected.contains(t.key),
+                          onToggle: { model.toggle(t.key) },
+                          onRotate: { model.rotateOnly(t.key) },
+                          onOpen: { model.path.append(t.key) })
             }
         }
     }
 
+    private func orderedSources(_ list: [Theme]) -> [String] {
+        var seen = Set<String>()
+        return list.map(\.source).filter { seen.insert($0).inserted }
+    }
+
+    private var emptyFilterText: String {
+        model.browse.favoritesOnly && model.favorites.isEmpty
+            ? "No favorites yet. Click the ♥ on a theme to add it."
+            : "No themes match these filters."
+    }
+
     private func empty(_ text: String) -> some View {
         Text(text).font(.system(size: 14)).foregroundStyle(Palette.muted)
-            .frame(maxWidth: .infinity).padding(.vertical, 90)
+            .frame(maxWidth: .infinity)
     }
 }

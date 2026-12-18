@@ -3,7 +3,6 @@ import BackgroundsCore
 import ServiceManagement
 import SwiftUI
 
-enum Tone: String, CaseIterable { case all, dark, light }
 enum Screen: String, CaseIterable { case library, discover }
 
 @MainActor final class AppModel: ObservableObject {
@@ -20,11 +19,15 @@ enum Screen: String, CaseIterable { case library, discover }
     @Published private(set) var rootReadable = true
     private var lastSignature: String?
 
-    @Published private(set) var themes: [Theme] = []
+    @Published private(set) var themes: [Theme] = [] { didSet { newKeys = LibraryScanner.newKeys(themes) } }
+    /// Keys of recently added themes (see LibraryScanner.newKeys), recomputed on each scan.
+    private(set) var newKeys: Set<String> = []
     @Published private(set) var loaded = false
     @Published var query = ""
-    @Published var source: String? = nil
-    @Published var tone: Tone = .all
+    /// Sort + filters, remembered between launches.
+    @Published var browse: BrowseOptions { didSet { store.browse = browse } }
+    @Published private(set) var favorites: Set<String> { didSet { store.favorites = favorites } }
+    private let store = SettingsStore(defaults: .standard)
     @Published var path: [String] = []
     @Published var viewer: ViewerState?
     @Published var screen: Screen = .library
@@ -41,6 +44,8 @@ enum Screen: String, CaseIterable { case library, discover }
     private var didInitialWakeCheck = false
 
     init() {
+        browse = store.browse
+        favorites = store.favorites
         controller = RotationController(store: SettingsStore(defaults: .standard), setter: SystemWallpaper(),
                                         root: UserDefaults.standard.string(forKey: AppModel.rootKey)
                                             .map { URL(fileURLWithPath: $0) } ?? AppModel.defaultRoot)
@@ -52,12 +57,38 @@ enum Screen: String, CaseIterable { case library, discover }
     }
 
     var filtered: [Theme] {
-        let q = normKey(query)
-        return themes.filter { t in
-            (source == nil || t.source == source)
-                && (tone == .all || (tone == .light) == t.isLight)
-                && (q.isEmpty || normKey("\(t.folder) \(t.name) \(t.source) \(t.wallpapers.map(\.title).joined(separator: " "))").contains(q))
+        browse.apply(to: themes, query: query, favorites: favorites, selected: controller.settings.selected)
+    }
+
+    func isFavorite(_ key: String) -> Bool { favorites.contains(key) }
+
+    func toggleFavorite(_ key: String) {
+        if favorites.contains(key) { favorites.remove(key) } else { favorites.insert(key) }
+    }
+
+    func showInFinder(_ theme: Theme) {
+        NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(theme.key)])
+    }
+
+    /// Asks, then moves the theme's folder to the Trash and drops it from rotation and favorites.
+    func moveToTrash(_ theme: Theme) {
+        let alert = NSAlert()
+        alert.messageText = "Move “\(theme.name)” to the Trash?"
+        alert.informativeText = "Its \(theme.wallpapers.count) wallpaper\(theme.wallpapers.count == 1 ? "" : "s") will be moved to the Trash. You can put them back from there."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try FileManager.default.trashItem(at: root.appendingPathComponent(theme.key), resultingItemURL: nil)
+        } catch {
+            NSAlert(error: error).runModal()
+            return
         }
+        controller.setSelected(controller.settings.selected.subtracting([theme.key]))
+        favorites.remove(theme.key)
+        if path.last == theme.key { path.removeAll() }
+        rescan()
     }
 
     /// The wallpaper + theme for a relPath, if still in the library.
@@ -200,6 +231,7 @@ enum Screen: String, CaseIterable { case library, discover }
     }
 
     func toggle(_ key: String) {
+        objectWillChange.send()
         var s = controller.settings.selected
         if s.contains(key) { s.remove(key) } else { s.insert(key) }
         controller.setSelected(s)

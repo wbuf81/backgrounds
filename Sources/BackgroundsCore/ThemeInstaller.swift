@@ -132,7 +132,7 @@ public actor ThemeInstaller {
         try ThemesFile.upsert(root: root, source: remote.listing.repo.owner, folder: dest.lastPathComponent,
                               meta: ThemeMeta(display: remote.listing.name, light: colors.isLight,
                                               colors: colors.colors.isEmpty ? nil : colors.colors,
-                                              repo: remote.listing.repo.url, works: nil))
+                                              repo: remote.listing.repo.url, works: nil, discover: true))
         return dest
     }
 

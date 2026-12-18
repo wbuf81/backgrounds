@@ -22,6 +22,13 @@ public struct Theme: Identifiable, Hashable, Sendable {
     public let colors: [String]
     public let isLight: Bool
     public let repo: URL?
+    /// When the theme's folder appeared in the library (its creation date).
+    public var added: Date = .distantPast
+    /// Added through Discover (recorded in themes.json).
+    public var fromDiscover = false
+
+    /// Added within the last 7 days.
+    public func isNew(now: Date = Date()) -> Bool { now.timeIntervalSince(added) < 7 * 86400 }
 }
 
 public enum LibraryScanner {
@@ -90,7 +97,17 @@ public enum LibraryScanner {
             if isLight == nil { isLight = stats.map(\.luminance).reduce(0, +) / Double(stats.count) > 0.55 }
         }
         return Theme(key: "\(source)/\(folder)", source: source, folder: folder, name: m?.display ?? folder,
-                     wallpapers: wallpapers, colors: colors, isLight: isLight ?? false, repo: m?.repo)
+                     wallpapers: wallpapers, colors: colors, isLight: isLight ?? false, repo: m?.repo,
+                     added: (try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast,
+                     fromDiscover: m?.discover ?? false)
+    }
+
+    /// Themes to badge as New: added in the last 7 days, but not part of the library's first batch
+    /// (folders created within an hour of the oldest one), so a freshly set-up library isn't all "New".
+    public static func newKeys(_ themes: [Theme], now: Date = Date()) -> Set<String> {
+        let dated = themes.filter { $0.added > .distantPast }
+        guard let first = dated.map(\.added).min() else { return [] }
+        return Set(dated.filter { $0.added > first.addingTimeInterval(3600) && $0.isNew(now: now) }.map(\.key))
     }
 
     static func pixelSize(_ url: URL) -> (Int, Int) {

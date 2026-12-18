@@ -7,8 +7,11 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
     public var colors: [String]?
     public var repo: URL?
     public var works: [String: String]?
+    /// True for themes added through Discover.
+    public var discover: Bool?
 
-    public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?) {
+    public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?, discover: Bool? = nil) {
+        self.discover = discover
         self.display = display
         self.light = light
         self.colors = colors

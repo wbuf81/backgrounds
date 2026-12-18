@@ -6,7 +6,9 @@ A native macOS app for browsing a local collection of wallpaper themes and putti
 
 ## Features
 
-- **Gallery** of every theme with mosaic previews, color swatches, search (`/`) and Dark/Light and source filters
+- **Gallery** of every theme with mosaic previews and color swatches. Search (`/`), sort by Recently Added, Name, Most Wallpapers or Author, and filter by favorites, rotation, Discover, Dark/Light or author. New arrivals get a **NEW** badge
+- **Favorites** (♥) and a right-click menu on every theme: Show in Finder, Open on GitHub, Move to Trash
+- **Skip individual wallpapers**: keep a theme in rotation but leave out the pictures you don't like, from the theme page or the viewer
 - **Rotation**: tick any number of themes to mix them into one pool. Shuffle never repeats a picture until it has shown them all. Intervals run from every 5 minutes to every day, or on login/wake
 - **Menu bar** item with the current picture, Next and Pause, so the app keeps rotating with its window closed. It starts at login
 - **Discover**: browse the [Omarchy theme marketplace](https://themes.omarchy.org) inside the app and click **Add to Backgrounds** on any theme to download its wallpapers, colors and link into your library. You can also paste a theme or GitHub link

@@ -7,6 +7,7 @@ struct ThemeCard: View {
     let onToggle: () -> Void
     let onRotate: () -> Void
     let onOpen: () -> Void
+    @EnvironmentObject private var model: AppModel
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -28,11 +29,13 @@ struct ThemeCard: View {
                 }
                 Spacer(minLength: 0)
                 Swatches(colors: theme.colors)
+                heart
             }
             .padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 15)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(theme.name), \(theme.wallpapers.count) wallpapers, \(theme.isLight ? "light" : "dark")\(selected ? ", in rotation" : "")")
+        .accessibilityLabel("\(theme.name), \(theme.wallpapers.count) wallpapers, \(theme.isLight ? "light" : "dark")\(model.isFavorite(theme.key) ? ", favorite" : "")\(selected ? ", in rotation" : "")\(model.newKeys.contains(theme.key) ? ", new" : "")")
+        .accessibilityAction(named: model.isFavorite(theme.key) ? "Remove from Favorites" : "Add to Favorites") { model.toggleFavorite(theme.key) }
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
         .background(Palette.panel)
@@ -43,6 +46,19 @@ struct ThemeCard: View {
                               lineWidth: selected ? 2 : 1)
         )
         .overlay(alignment: .topLeading) { checkbox.padding(10) }
+        .overlay(alignment: .bottomLeading) {
+            if model.newKeys.contains(theme.key) {
+                Text("NEW").font(.system(size: 10, weight: .bold)).tracking(0.8)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color(hex: "#9fd8a6"), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .padding(10)
+                    .padding(.bottom, 64)   // sits on the mosaic, above the name row
+                    .help("Added \(theme.added.formatted(date: .abbreviated, time: .omitted))")
+                    .accessibilityHidden(true)
+            }
+        }
+        .contextMenu { ThemeActions(theme: theme, selected: selected, onToggle: onToggle, onRotate: onRotate) }
         .overlay(alignment: .topTrailing) {
             Button(action: onRotate) {
                 Label("Rotate", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .medium))
@@ -64,6 +80,20 @@ struct ThemeCard: View {
         .onHover { h in
             withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) { hovering = h }
         }
+    }
+
+    private var heart: some View {
+        let fav = model.isFavorite(theme.key)
+        return Button { model.toggleFavorite(theme.key) } label: {
+            Image(systemName: fav ? "heart.fill" : "heart")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(fav ? Color(hex: "#ff6b81") : Palette.muted)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(fav || showControls ? 1 : 0)
+        .help(fav ? "Remove from Favorites" : "Add to Favorites")
+        .accessibilityLabel(fav ? "Remove \(theme.name) from Favorites" : "Add \(theme.name) to Favorites")
     }
 
     private var checkbox: some View {

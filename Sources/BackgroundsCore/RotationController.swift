@@ -32,7 +32,7 @@ import Foundation
     /// Switches the library folder. Call `update(themes:)` with a scan of the new folder afterwards.
     public func setRoot(_ url: URL) { root = url }
 
-    public var pool: [String] { RotationEngine.pool(themes: themes, selected: settings.selected) }
+    public var pool: [String] { RotationEngine.pool(themes: themes, selected: settings.selected, excluded: settings.excluded) }
     public var canStart: Bool { !pool.isEmpty }
     public var nextChange: Date? { settings.running ? state.nextChange : nil }
 
@@ -47,6 +47,18 @@ import Foundation
 
     public func setSelected(_ keys: Set<String>) {
         settings.selected = keys
+        poolChanged()
+    }
+
+    public func isExcluded(_ relPath: String) -> Bool { settings.excluded.contains(relPath) }
+
+    /// Leaves one wallpaper out of (or back in) rotation. If it's on the desktop now, rotation moves on.
+    public func setExcluded(_ relPath: String, _ excluded: Bool) {
+        if excluded { settings.excluded.insert(relPath) } else { settings.excluded.remove(relPath) }
+        poolChanged()
+    }
+
+    private func poolChanged() {
         let p = pool
         state = RotationEngine.reconcile(state, pool: p)
         if settings.running {
