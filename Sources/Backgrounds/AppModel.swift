@@ -1,0 +1,182 @@
+import AppKit
+import BackgroundsCore
+import ServiceManagement
+import SwiftUI
+
+enum Tone: String, CaseIterable { case all, dark, light }
+
+@MainActor final class AppModel: ObservableObject {
+    static let defaultRoot = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Backgrounds")
+    static let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent(Bundle.main.bundleIdentifier ?? "io.github.wbuf81.Backgrounds")
+    private static let rootKey = "library.path"
+
+    /// The library folder: `<root>/<source>/<theme>/*.jpg|png|webp`. Chosen in Settings; defaults to ~/Documents/Backgrounds.
+    @Published private(set) var root: URL = UserDefaults.standard.string(forKey: AppModel.rootKey)
+        .map { URL(fileURLWithPath: $0) } ?? AppModel.defaultRoot
+    var rootExists: Bool { FileManager.default.fileExists(atPath: root.path) }
+    /// False when the folder exists but can't be listed (e.g. Documents access was denied).
+    @Published private(set) var rootReadable = true
+    private var lastSignature: String?
+
+    @Published private(set) var themes: [Theme] = []
+    @Published private(set) var loaded = false
+    @Published var query = ""
+    @Published var source: String? = nil
+    @Published var tone: Tone = .all
+    @Published var path: [String] = []
+    @Published var viewer: ViewerState?
+
+    let controller: RotationController
+    let thumbs = ThumbnailCache(dir: caches.appendingPathComponent("thumbs"))
+    @Published private(set) var scanning = false
+    @Published private(set) var lastScan: Date?
+    private var didInitialWakeCheck = false
+
+    init() {
+        controller = RotationController(store: SettingsStore(defaults: .standard), setter: SystemWallpaper(),
+                                        root: UserDefaults.standard.string(forKey: AppModel.rootKey)
+                                            .map { URL(fileURLWithPath: $0) } ?? AppModel.defaultRoot)
+        applyLaunchAtLogin()
+    }
+
+    var sources: [String] {
+        Array(Set(themes.map(\.source))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    var filtered: [Theme] {
+        let q = normKey(query)
+        return themes.filter { t in
+            (source == nil || t.source == source)
+                && (tone == .all || (tone == .light) == t.isLight)
+                && (q.isEmpty || normKey("\(t.folder) \(t.name) \(t.source) \(t.wallpapers.map(\.title).joined(separator: " "))").contains(q))
+        }
+    }
+
+    /// The wallpaper + theme for a relPath, if still in the library.
+    func lookup(_ relPath: String?) -> (Wallpaper, Theme)? {
+        guard let relPath else { return nil }
+        for t in themes { if let w = t.wallpapers.first(where: { $0.relPath == relPath }) { return (w, t) } }
+        return nil
+    }
+
+    /// Rescans only if folders changed since the last scan (cheap check; used when the app is activated).
+    func rescanIfChanged() {
+        let root = self.root
+        Task.detached(priority: .utility) {
+            let sig = LibraryScanner.signature(root: root)
+            await MainActor.run { if sig != self.lastSignature { self.rescan() } }
+        }
+    }
+
+    /// Lets the user pick a different library folder, then rescans it.
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = rootExists ? root : root.deletingLastPathComponent()
+        panel.prompt = "Use Folder"
+        panel.message = "Choose the folder that holds your wallpaper themes (<source>/<theme>/images)."
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.standard.set(url.path, forKey: Self.rootKey)
+        root = url
+        controller.setRoot(url)
+        path.removeAll()
+        lastSignature = nil
+        rescan()
+    }
+
+    /// Creates the default folder (for first run) and opens it in Finder.
+    func createDefaultFolder() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(root)
+        rescan()
+    }
+
+    func rescan() {
+        guard !scanning else { return }
+        scanning = true
+        let root = self.root, caches = Self.caches
+        Task.detached(priority: .userInitiated) {
+            let signature = LibraryScanner.signature(root: root)
+            let readable = !FileManager.default.fileExists(atPath: root.path)
+                || (try? FileManager.default.contentsOfDirectory(atPath: root.path)) != nil
+            let meta = MetaIndex.load(from: root.appendingPathComponent("themes.json"))
+            let result = LibraryScanner.scan(root: root, meta: meta,
+                                             analyzer: ImageAnalyzer(cacheDir: caches.appendingPathComponent("stats")))
+            await MainActor.run {
+                self.scanning = false
+                self.lastSignature = signature
+                self.rootReadable = readable
+                self.lastScan = Date()
+                if result != self.themes { self.themes = result }
+                self.loaded = true
+                self.controller.update(themes: result)
+                if !self.didInitialWakeCheck {
+                    self.didInitialWakeCheck = true
+                    self.controller.handleLaunchOrWake()
+                }
+            }
+        }
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        controller.setLaunchAtLogin(on)
+        applyLaunchAtLogin()
+        objectWillChange.send()
+    }
+
+    private func applyLaunchAtLogin() {
+        do {
+            if controller.settings.launchAtLogin {
+                if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
+            } else if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            NSLog("Backgrounds: launch at login change failed: \(error)")
+        }
+        NSLog("Backgrounds: launch at login status \(SMAppService.mainApp.status.rawValue)")
+    }
+
+    /// Rotate just this theme, starting now.
+    func rotateOnly(_ key: String) {
+        controller.setSelected([key])
+        controller.start()
+    }
+
+    /// Keyboard handling for the full-screen viewer. Returns true if consumed.
+    func handleViewerKey(_ e: NSEvent) -> Bool {
+        guard viewer != nil else { return false }
+        switch e.keyCode {
+        case 53: viewer = nil          // Esc
+        case 123: stepViewer(-1)       // ←
+        case 124: stepViewer(1)        // →
+        default: return false
+        }
+        return true
+    }
+
+    /// Back one level: closes the viewer if open, else leaves the theme page. Returns false at the gallery.
+    @discardableResult
+    func goBack() -> Bool {
+        if viewer != nil { viewer = nil; return true }
+        if !path.isEmpty { path.removeLast(); return true }
+        return false
+    }
+
+    /// Moves the viewer by `delta`, wrapping around the theme.
+    func stepViewer(_ delta: Int) {
+        guard var v = viewer, let n = themes.first(where: { $0.key == v.themeKey })?.wallpapers.count, n > 0 else { return }
+        v.index = ((v.index + delta) % n + n) % n
+        viewer = v
+    }
+
+    func toggle(_ key: String) {
+        var s = controller.settings.selected
+        if s.contains(key) { s.remove(key) } else { s.insert(key) }
+        controller.setSelected(s)
+    }
+}

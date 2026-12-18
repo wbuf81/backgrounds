@@ -1,0 +1,79 @@
+import AppKit
+import BackgroundsCore
+import SwiftUI
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Owned here so the first scan and rotation start at launch, whether or not any window or menu ever appears.
+    let model = AppModel()
+    private var launchedAsLoginItem = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAsLoginItem = event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        model.rescan()   // also runs the first handleLaunchOrWake once the library is loaded
+        if launchedAsLoginItem {
+            NSApp.setActivationPolicy(.accessory)
+            DispatchQueue.main.async { NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("main") == true }.forEach { $0.close() } }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
+                                                          name: NSWorkspace.didWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                               name: NSWindow.willCloseNotification, object: nil)
+    }
+
+    @objc func didWake() {
+        model.rescan()
+        model.controller.handleLaunchOrWake()
+    }
+
+    @objc func windowWillClose(_ note: Notification) {
+        guard let w = note.object as? NSWindow, w.identifier?.rawValue.hasPrefix("main") == true else { return }
+        NSApp.setActivationPolicy(.accessory)
+        let thumbs = model.thumbs
+        Task { await thumbs.purgeMemory() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        NSApp.setActivationPolicy(.regular)
+        return true
+    }
+}
+
+@main
+struct BackgroundsApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private var model: AppModel { delegate.model }
+
+    var body: some Scene {
+        Window("Backgrounds", id: "main") {
+            ContentView(model: model, controller: model.controller)
+                .onAppear { NSApp.setActivationPolicy(.regular) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    model.rescanIfChanged()
+                }
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1320, height: 900)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commands {
+            CommandGroup(replacing: .appInfo) { Button("About Backgrounds") { showAbout() } }
+            CommandGroup(after: .toolbar) {
+                Button("Rescan Library") { model.rescan() }.keyboardShortcut("r")
+            }
+        }
+
+        Settings {
+            SettingsView(model: model, controller: model.controller)
+        }
+
+        MenuBarExtra("Backgrounds", systemImage: "photo.on.rectangle") {
+            MenuBarView(model: model, controller: model.controller)
+        }
+    }
+}

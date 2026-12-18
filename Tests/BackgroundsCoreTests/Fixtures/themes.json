@@ -1,0 +1,980 @@
+{
+ "bjarneo": {
+  "gruvbox": {
+   "display": "Gruvbox",
+   "light": false,
+   "colors": [
+    "#ea6962",
+    "#e1875c",
+    "#d8a657",
+    "#a9b665",
+    "#7daea3"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-gruvbox-v2-theme",
+   "works": {
+    "firewatch": "Firewatch",
+    "uplink": "Uplink",
+    "afterhours": "After Hours",
+    "passage": "Passage"
+   }
+  },
+  "nord": {
+   "display": "Nord",
+   "light": false,
+   "colors": [
+    "#4c566a",
+    "#5e81ac",
+    "#81a1c1",
+    "#88c0d0",
+    "#e5e9f0"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-nord-v2-theme",
+   "works": {
+    "solstice": "Solstice",
+    "haven": "Haven",
+    "borealis": "Borealis",
+    "drift": "Drift"
+   }
+  },
+  "tokyonight": {
+   "display": "Tokyo Night",
+   "light": false,
+   "colors": [
+    "#7aa2f7",
+    "#7dcfff",
+    "#bb9af7",
+    "#f7768e",
+    "#ff9e64"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-tokyo-night-v3-theme",
+   "works": {
+    "downpour": "Downpour",
+    "terminus": "Terminus",
+    "relay": "Relay",
+    "velocity": "Velocity"
+   }
+  },
+  "everforest": {
+   "display": "Everforest",
+   "light": false,
+   "colors": [
+    "#7fbbb3",
+    "#83c092",
+    "#a7c080",
+    "#dbbc7f",
+    "#e69875"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-everforest-v2-theme",
+   "works": {
+    "canopy": "Canopy",
+    "cascade": "Cascade",
+    "stillwater": "Stillwater",
+    "overgrown": "Overgrown"
+   }
+  },
+  "catppuccin": {
+   "display": "Catppuccin",
+   "light": false,
+   "colors": [
+    "#89b4fa",
+    "#b4befe",
+    "#cba6f7",
+    "#f5c2e7",
+    "#f5e0dc"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-catppuccin-v2-theme",
+   "works": {
+    "alpenglow": "Alpenglow",
+    "transit": "Transit",
+    "tides": "Tides",
+    "wisteria": "Wisteria"
+   }
+  },
+  "dracula": {
+   "display": "Dracula",
+   "light": false,
+   "colors": [
+    "#6272a4",
+    "#bd93f9",
+    "#ff79c6",
+    "#ff5555",
+    "#ffb86c"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-dracula-v2-theme",
+   "works": {
+    "vespers": "Vespers",
+    "eclipse": "Eclipse",
+    "archive": "Archive",
+    "tempest": "Tempest"
+   }
+  },
+  "rosepine": {
+   "display": "Rosé Pine",
+   "light": false,
+   "colors": [
+    "#c4a7e7",
+    "#eb6f92",
+    "#ebbcba",
+    "#f6c177",
+    "#9ccfd8"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-rose-pine-v2-theme",
+   "works": {
+    "dusk": "Dusk",
+    "sanctuary": "Sanctuary",
+    "lowtide": "Low Tide",
+    "embassy": "Embassy"
+   }
+  },
+  "solarized": {
+   "display": "Solarized",
+   "light": false,
+   "colors": [
+    "#268bd2",
+    "#2aa198",
+    "#859900",
+    "#b58900",
+    "#cb4b16"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-solarized-v2-theme",
+   "works": {
+    "sirocco": "Sirocco",
+    "abyss": "Abyss",
+    "drydock": "Dry Dock",
+    "orbital": "Orbital"
+   }
+  },
+  "kanagawadragon": {
+   "display": "Kanagawa Dragon",
+   "light": false,
+   "colors": [
+    "#658594",
+    "#8ba4b0",
+    "#8a9a7b",
+    "#c4b28a",
+    "#c4746e"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-kanagawa-dragon-v2-theme",
+   "works": {
+    "citadel": "Citadel",
+    "cormorant": "Cormorant",
+    "ronin": "Ronin",
+    "undertow": "Undertow"
+   }
+  },
+  "kanagawalotus": {
+   "display": "Kanagawa Lotus",
+   "light": true,
+   "colors": [
+    "#4d699b",
+    "#597b75",
+    "#6f894e",
+    "#f1e9d2",
+    "#c84053"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-kanagawa-lotus-v2-theme",
+   "works": {
+    "cranes": "Cranes",
+    "redbridge": "Red Bridge",
+    "daybreak": "Daybreak",
+    "lotus": "Lotus"
+   }
+  },
+  "monokai": {
+   "display": "Monokai",
+   "light": false,
+   "colors": [
+    "#f25e86",
+    "#f2c063",
+    "#b2d977",
+    "#78dce8",
+    "#aba0f2"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-monokai-v2-theme",
+   "works": {
+    "patchbay": "Patch Bay",
+    "nightshift": "Night Shift",
+    "jellyfish": "Jellyfish",
+    "mainframe": "Mainframe"
+   }
+  },
+  "vantablack": {
+   "display": "Vantablack",
+   "light": false,
+   "colors": [
+    "#000000",
+    "#404040",
+    "#8d8d8d",
+    "#cecece",
+    "#ffffff"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-vantablack-v2-theme",
+   "works": {
+    "mare": "Mare",
+    "monolith": "Monolith",
+    "raven": "Raven",
+    "dot-hands": "Dot Hands"
+   }
+  },
+  "onedark": {
+   "display": "One Dark",
+   "light": false,
+   "colors": [
+    "#61afef",
+    "#56b6c2",
+    "#98c379",
+    "#c678dd",
+    "#e06c75"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-one-dark-v2-theme",
+   "works": {
+    "meridian": "Meridian",
+    "viaduct": "Viaduct",
+    "headwind": "Headwind",
+    "freight": "Freight"
+   }
+  },
+  "amberconsole": {
+   "display": "Amber Console",
+   "light": false,
+   "colors": [
+    "#1e0c00",
+    "#ab4500",
+    "#dd5800",
+    "#ff6b08",
+    "#ffa86d"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-amber-console-v2-theme",
+   "works": {
+    "telemetry": "Telemetry",
+    "filament": "Filament",
+    "foundry": "Foundry",
+    "solitude": "Solitude"
+   }
+  },
+  "flexoki": {
+   "display": "Flexoki",
+   "light": true,
+   "colors": [
+    "#af3029",
+    "#bc5215",
+    "#ad8301",
+    "#66800b",
+    "#24837b"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-flexoki-v2-theme",
+   "works": {
+    "mesa": "Mesa",
+    "atlas": "Atlas",
+    "estuary": "Estuary",
+    "pressroom": "Pressroom"
+   }
+  },
+  "lupine": {
+   "display": "Lupine",
+   "light": true,
+   "colors": [
+    "#fafafa",
+    "#358fff",
+    "#3264eb",
+    "#4a2fd0",
+    "#8a4ad7"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-lupine-v2-theme",
+   "works": {
+    "ribbon": "Ribbon",
+    "spire": "Spire",
+    "lupines": "Lupines",
+    "cirrus": "Cirrus"
+   }
+  },
+  "githubdark": {
+   "display": "GitHub Dark",
+   "light": false,
+   "colors": [
+    "#2b7489",
+    "#6ca4f8",
+    "#56d364",
+    "#e3b341",
+    "#f78166"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-github-dark-v2-theme",
+   "works": {
+    "backbone": "Backbone",
+    "cluster": "Cluster",
+    "gantry": "Gantry",
+    "rooftops": "Rooftops"
+   }
+  },
+  "githublight": {
+   "display": "GitHub Light",
+   "light": true,
+   "colors": [
+    "#ffffff",
+    "#7cc4df",
+    "#003e8a",
+    "#07962a",
+    "#970b16"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-github-light-v2-theme",
+   "works": {
+    "atrium": "Atrium",
+    "crossing": "Crossing",
+    "facade": "Facade",
+    "terrace": "Terrace"
+   }
+  },
+  "ayudark": {
+   "display": "Ayu Dark",
+   "light": false,
+   "colors": [
+    "#36a3d9",
+    "#95e6cb",
+    "#b8cc52",
+    "#ffb454",
+    "#ff7733"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-ayu-dark-v2-theme",
+   "works": {
+    "emberfall": "Emberfall",
+    "divebell": "Dive Bell",
+    "blacktop": "Blacktop",
+    "kiln": "Kiln"
+   }
+  },
+  "ayumirage": {
+   "display": "Ayu Mirage",
+   "light": false,
+   "colors": [
+    "#5ccfe6",
+    "#d4bfff",
+    "#ffd57f",
+    "#ffae57",
+    "#f07178"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-ayu-mirage-v2-theme",
+   "works": {
+    "aerostat": "Aerostat",
+    "saltflat": "Salt Flat",
+    "caravan": "Caravan",
+    "oasis": "Oasis"
+   }
+  },
+  "nightowl": {
+   "display": "Night Owl",
+   "light": false,
+   "colors": [
+    "#011627",
+    "#82aaff",
+    "#c792ea",
+    "#21c7a8",
+    "#addb67"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-night-owl-v2-theme",
+   "works": {
+    "sentinel": "Sentinel",
+    "fireflies": "Fireflies",
+    "sleeper": "Sleeper",
+    "silversky": "Silver Sky"
+   }
+  },
+  "materialocean": {
+   "display": "Material Ocean",
+   "light": false,
+   "colors": [
+    "#546e7a",
+    "#82aaff",
+    "#89ddff",
+    "#c3e88d",
+    "#ff5370"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-material-ocean-v2-theme",
+   "works": {
+    "kelpforest": "Kelp Forest",
+    "bluetide": "Blue Tide",
+    "breakwater": "Breakwater",
+    "trench": "Trench"
+   }
+  },
+  "palenight": {
+   "display": "Palenight",
+   "light": false,
+   "colors": [
+    "#676e95",
+    "#82aaff",
+    "#c792ea",
+    "#ff869a",
+    "#ffcb6b"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-palenight-v2-theme",
+   "works": {
+    "bluehour": "Blue Hour",
+    "lavender": "Lavender",
+    "lunette": "Lunette",
+    "nightbloom": "Night Bloom"
+   }
+  },
+  "synthwave84": {
+   "display": "SynthWave ’84",
+   "light": false,
+   "colors": [
+    "#614d85",
+    "#ff7edb",
+    "#fe4450",
+    "#fede5d",
+    "#36f9f6"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-synthwave-84-v2-theme",
+   "works": {
+    "causeway": "Causeway",
+    "vacancy": "Vacancy",
+    "cassette": "Cassette",
+    "encore": "Encore"
+   }
+  },
+  "darcula": {
+   "display": "Darcula",
+   "light": false,
+   "colors": [
+    "#3c3f41",
+    "#9aa7b0",
+    "#4a83b8",
+    "#f4af3d",
+    "#bc6b43"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-darcula-v2-theme",
+   "works": {
+    "machinehall": "Turbine",
+    "freightlift": "Freight Lift",
+    "workbench": "Workbench",
+    "nightbus": "Night Bus"
+   }
+  },
+  "zenburn": {
+   "display": "Zenburn",
+   "light": false,
+   "colors": [
+    "#7f9f7f",
+    "#8faf9f",
+    "#f0dfaf",
+    "#ffcfaf",
+    "#dca3a3"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-zenburn-v2-theme",
+   "works": {
+    "woodsmoke": "Woodsmoke",
+    "reedbed": "Reedbed",
+    "stonepath": "Stone Path",
+    "bindery": "Bindery"
+   }
+  },
+  "horizon": {
+   "display": "Horizon",
+   "light": false,
+   "colors": [
+    "#6c6f93",
+    "#ee64ac",
+    "#e95678",
+    "#fab795",
+    "#59e1e3"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-horizon-v2-theme",
+   "works": {
+    "hightide": "High Tide",
+    "cablecar": "Cable Car",
+    "flamingos": "Flamingos",
+    "badlands": "Badlands"
+   }
+  },
+  "poimandres": {
+   "display": "Poimandres",
+   "light": false,
+   "colors": [
+    "#717cb4",
+    "#add7ff",
+    "#89ddff",
+    "#5de4c7",
+    "#fcc5e9"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-poimandres-v2-theme",
+   "works": {
+    "glacial": "Glacial",
+    "spectrum": "Spectrum",
+    "exosphere": "Exosphere",
+    "plume": "Plume"
+   }
+  },
+  "white": {
+   "display": "White",
+   "light": true,
+   "colors": [
+    "#ffffff",
+    "#c0c0c0",
+    "#808080",
+    "#4a4a4a",
+    "#1a1a1a"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-white-v2-theme",
+   "works": {
+    "aperture": "Aperture",
+    "folds": "Folds",
+    "fluting": "Fluting",
+    "vellum": "Vellum"
+   }
+  },
+  "catppuccinlatte": {
+   "display": "Catppuccin Latte",
+   "light": true,
+   "colors": [
+    "#1e66f5",
+    "#7287fd",
+    "#8839ef",
+    "#ea76cb",
+    "#dc8a78"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-catppuccin-latte-v2-theme",
+   "works": {
+    "porcelain": "Porcelain",
+    "periwinkle": "Periwinkle",
+    "portico": "Portico",
+    "parasol": "Parasol"
+   }
+  },
+  "gruvboxlight": {
+   "display": "Gruvbox Light",
+   "light": true,
+   "colors": [
+    "#9d0006",
+    "#af3a03",
+    "#b57614",
+    "#79740e",
+    "#076678"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-gruvbox-light-v2-theme",
+   "works": {
+    "timberline": "Timberline",
+    "shortwave": "Shortwave",
+    "harvest": "Harvest",
+    "lanterns": "Machiya"
+   }
+  },
+  "solarizedlight": {
+   "display": "Solarized Light",
+   "light": true,
+   "colors": [
+    "#268bd2",
+    "#2aa198",
+    "#859900",
+    "#b58900",
+    "#cb4b16"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-solarized-light-v2-theme",
+   "works": {
+    "astrolabe": "Armillary",
+    "wadi": "Wadi",
+    "brine": "Brine",
+    "meridianlight": "Zellige"
+   }
+  },
+  "rosepinedawn": {
+   "display": "Rosé Pine Dawn",
+   "light": true,
+   "colors": [
+    "#286983",
+    "#56949f",
+    "#907aa9",
+    "#b4637a",
+    "#d7827e"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-rose-pine-dawn-v2-theme",
+   "works": {
+    "rosarium": "Rosarium",
+    "porphyry": "Porphyry",
+    "ballet": "Adagio",
+    "sorbet": "Rosefjord"
+   }
+  },
+  "ayulight": {
+   "display": "Ayu Light",
+   "light": true,
+   "colors": [
+    "#f29718",
+    "#ff6a00",
+    "#86b300",
+    "#4cbf99",
+    "#36a3d9"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-ayu-light-v2-theme",
+   "works": {
+    "orangegrove": "Citrus",
+    "catamaran": "Catamaran",
+    "sandsea": "Sand Sea",
+    "reflector": "Hangar"
+   }
+  },
+  "onelight": {
+   "display": "One Light",
+   "light": true,
+   "colors": [
+    "#4078f2",
+    "#0184bc",
+    "#50a14f",
+    "#c18401",
+    "#e45649"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-one-light-v2-theme",
+   "works": {
+    "switchback": "Switchback",
+    "cantilever": "Cantilever",
+    "velodrome": "Velodrome",
+    "arctictern": "Arctic Tern"
+   }
+  },
+  "everforestlight": {
+   "display": "Everforest Light",
+   "light": true,
+   "colors": [
+    "#3a94c5",
+    "#35a77c",
+    "#8da101",
+    "#dfa000",
+    "#f85552"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-everforest-light-v2-theme",
+   "works": {
+    "fernlight": "Fernlight",
+    "teaterraces": "Tea Hills",
+    "birches": "Birches",
+    "meadowlark": "Wild Oats"
+   }
+  },
+  "tokyonightday": {
+   "display": "Tokyo Night Day",
+   "light": true,
+   "colors": [
+    "#2e7de9",
+    "#007197",
+    "#9854f1",
+    "#b15c00",
+    "#f52a65"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-tokyo-night-day-v2-theme",
+   "works": {
+    "shonan": "Shonan",
+    "skytree": "Skytree",
+    "koinobori": "Koinobori",
+    "engawa": "Engawa"
+   }
+  },
+  "lightowl": {
+   "display": "Light Owl",
+   "light": true,
+   "colors": [
+    "#2aa298",
+    "#4876d6",
+    "#994cc3",
+    "#bc5454",
+    "#aa0982"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-light-owl-v2-theme",
+   "works": {
+    "snowyowl": "Snowy Owl",
+    "islet": "Islet",
+    "readingroom": "The Library",
+    "glacierbay": "Delta"
+   }
+  },
+  "materiallighter": {
+   "display": "Material Lighter",
+   "light": true,
+   "colors": [
+    "#6182b8",
+    "#39adb5",
+    "#91b859",
+    "#f6a434",
+    "#e53935"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-material-lighter-v2-theme",
+   "works": {
+    "polymer": "Polymer",
+    "lifeguard": "South Beach",
+    "louvre": "Oculus",
+    "laplane": "Lane One"
+   }
+  },
+  "papercolorlight": {
+   "display": "PaperColor Light",
+   "light": true,
+   "colors": [
+    "#444444",
+    "#005f87",
+    "#00875f",
+    "#af8700",
+    "#af0000"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-papercolor-light-v2-theme",
+   "works": {
+    "inkpeak": "Sumi",
+    "koigarden": "Koi",
+    "bambooleaf": "Sparrow",
+    "snowpass": "Snow Gate"
+   }
+  },
+  "dayfox": {
+   "display": "Dayfox",
+   "light": true,
+   "colors": [
+    "#2848a9",
+    "#287980",
+    "#396847",
+    "#955c5b",
+    "#b3434e"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-dayfox-v2-theme",
+   "works": {
+    "headland": "Headland",
+    "lakeshore": "Lakeshore",
+    "vineyard": "Vineyard",
+    "foxfire": "Foxfire"
+   }
+  },
+  "evergreendark": {
+   "display": "Evergreen Dark",
+   "light": false,
+   "colors": [
+    "#4a9a68",
+    "#52987a",
+    "#6aae52",
+    "#c4a64e",
+    "#c87a5c"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-evergreen-dark-v2-theme",
+   "works": {
+    "oldgrowth": "Old Growth",
+    "bivouac": "Bivouac",
+    "blackwater": "Blackwater",
+    "hart": "Hart"
+   }
+  },
+  "evergreenlight": {
+   "display": "Evergreen Light",
+   "light": true,
+   "colors": [
+    "#276742",
+    "#39735f",
+    "#527942",
+    "#926b22",
+    "#a45438"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-evergreen-light-v2-theme",
+   "works": {
+    "silverfir": "Silver Fir",
+    "newgrowth": "Fiddlehead",
+    "hermitage": "Hermitage",
+    "highpasture": "High Pasture"
+   }
+  },
+  "firegoatdark": {
+   "display": "Fire Goat Dark",
+   "light": false,
+   "colors": [
+    "#ee604f",
+    "#ef9457",
+    "#efc174",
+    "#a2b598",
+    "#87aaa9"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-fire-goat-dark-theme",
+   "works": {
+    "dingwei": "Ding Wei",
+    "cinderpass": "Cinder Pass",
+    "lanternriver": "Lantern River",
+    "kilnfire": "Incense"
+   }
+  },
+  "firegoatlight": {
+   "display": "Fire Goat Light",
+   "light": true,
+   "colors": [
+    "#ac3326",
+    "#b44925",
+    "#916016",
+    "#526c56",
+    "#386667"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-fire-goat-light-theme",
+   "works": {
+    "firstspring": "First Spring",
+    "papercut": "Jianzhi",
+    "threejoys": "Three Joys",
+    "gildedbough": "Golden Bough"
+   }
+  },
+  "etherealdark": {
+   "display": "Ethereal Dark",
+   "light": false,
+   "colors": [
+    "#060b1e",
+    "#7d82d9",
+    "#c89dc1",
+    "#ffcead",
+    "#a3bfd1"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-ethereal-dark-v2-theme",
+   "works": {
+    "starfall": "Starfall",
+    "moonwell": "Moonwell",
+    "mothlight": "Mothlight",
+    "starlane": "Starlane"
+   }
+  },
+  "ethereallight": {
+   "display": "Ethereal Light",
+   "light": true,
+   "colors": [
+    "#fcf7f2",
+    "#5359a7",
+    "#925582",
+    "#b15836",
+    "#376d8b"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-ethereal-light-v2-theme",
+   "works": {
+    "opaline": "Opaline",
+    "rainveil": "Rainveil",
+    "windglass": "Windglass",
+    "zephyr": "Zephyr"
+   }
+  },
+  "trollsk": {
+   "display": "Trollsk",
+   "light": false,
+   "colors": [
+    "#131918",
+    "#a3b385",
+    "#89a7be",
+    "#d6b779",
+    "#ddd6bf"
+   ],
+   "repo": "https://github.com/bjarneo/omarchy-trollsk-theme",
+   "works": {
+    "skogtroll": "Skogtroll",
+    "nokken": "Nøkken",
+    "grubleren": "Grubleren",
+    "soriamoria": "Soria Moria"
+   }
+  }
+ },
+ "tcballard": {
+  "Bluechip": {
+   "light": false,
+   "colors": [
+    "#87a8cb",
+    "#d4b77a",
+    "#9db391",
+    "#b5a0bf",
+    "#8dbabd"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-bluechip"
+  },
+  "Cosmos": {
+   "light": false,
+   "colors": [
+    "#c2aaf4",
+    "#e9c681",
+    "#a6cdad",
+    "#95baf0",
+    "#89d0d5"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-cosmos"
+  },
+  "e-acc": {
+   "light": false,
+   "colors": [
+    "#ff6a2b",
+    "#efc16b",
+    "#94c9a0",
+    "#86aff0",
+    "#cca0dc"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-e-acc"
+  },
+  "Familiar": {
+   "light": true,
+   "colors": [
+    "#0067b8",
+    "#805b00",
+    "#146c36",
+    "#89338f",
+    "#006877"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-familiar"
+  },
+  "Jade Horse": {
+   "light": false,
+   "colors": [
+    "#8bcbb1",
+    "#c5cc91",
+    "#96b7d0",
+    "#b7a1c8",
+    "#86c7c5"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-jade-horse-theme"
+  },
+  "Liftoff": {
+   "light": false,
+   "colors": [
+    "#f3b77b",
+    "#ead093",
+    "#a9c59a",
+    "#7bbce0",
+    "#c3abcc"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-liftoff"
+  },
+  "Roadster 8K": {
+   "light": false,
+   "colors": [
+    "#ff2448",
+    "#d8ba83",
+    "#a3b99a",
+    "#9aafcf",
+    "#c3a5bf"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-roadster-8k"
+  },
+  "Tokyo Liftoff": {
+   "light": false,
+   "colors": [
+    "#7aa2f7",
+    "#e0af68",
+    "#9ece6a",
+    "#ad8ee6",
+    "#449dab"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-tokyo-liftoff"
+  },
+  "Tokyo Roadster": {
+   "light": false,
+   "colors": [
+    "#7aa2f7",
+    "#e0af68",
+    "#9ece6a",
+    "#ad8ee6",
+    "#449dab"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-tokyo-roadster"
+  },
+  "Year Linux Desktop": {
+   "light": false,
+   "colors": [
+    "#d9b66f",
+    "#e6c477",
+    "#a6bf8e",
+    "#9cafcf",
+    "#cfa0ba"
+   ],
+   "repo": "https://github.com/tcballard/omarchy-theme-year-linux-desktop"
+  }
+ }
+}

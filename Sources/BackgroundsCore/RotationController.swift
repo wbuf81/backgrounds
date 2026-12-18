@@ -1,0 +1,177 @@
+import Foundation
+
+/// Something that can put an image on the desktop.
+@MainActor public protocol WallpaperSetting {
+    func set(_ url: URL) throws
+}
+
+/// Owns rotation: selection, mode, interval, timer, and applying wallpapers. Persists every change.
+@MainActor public final class RotationController: ObservableObject {
+    @Published public private(set) var settings: RotationSettings
+    @Published public private(set) var current: String?
+    @Published public private(set) var lastError: String?
+
+    private let store: SettingsStore
+    private let setter: WallpaperSetting
+    private var root: URL
+    private let now: () -> Date
+    private var state: RotationState
+    private var themes: [Theme] = []
+    private var timer: Timer?
+
+    public init(store: SettingsStore, setter: WallpaperSetting, root: URL, now: @escaping () -> Date = Date.init) {
+        self.store = store
+        self.setter = setter
+        self.root = root
+        self.now = now
+        self.settings = store.settings
+        self.state = store.state
+        self.current = state.current
+    }
+
+    /// Switches the library folder. Call `update(themes:)` with a scan of the new folder afterwards.
+    public func setRoot(_ url: URL) { root = url }
+
+    public var pool: [String] { RotationEngine.pool(themes: themes, selected: settings.selected) }
+    public var canStart: Bool { !pool.isEmpty }
+    public var nextChange: Date? { settings.running ? state.nextChange : nil }
+
+    /// Replaces the library (after a scan) and drops history for wallpapers that no longer exist.
+    public func update(themes: [Theme]) {
+        self.themes = themes
+        // An empty scan (e.g. Documents not readable yet at login) must not switch rotation off:
+        // keep `running` and let the next scan + tick pick up again.
+        if !pool.isEmpty { state = RotationEngine.reconcile(state, pool: pool) }
+        persist()
+    }
+
+    public func setSelected(_ keys: Set<String>) {
+        settings.selected = keys
+        let p = pool
+        state = RotationEngine.reconcile(state, pool: p)
+        if settings.running {
+            if p.isEmpty { settings.running = false; cancelTimer() }
+            else if let cur = state.current, !p.contains(cur) { advanceAndApply() }
+        }
+        persist()
+    }
+
+    public func setMode(_ m: RotationMode) { settings.mode = m; persist() }
+
+    public func setInterval(_ i: RotationInterval) {
+        settings.interval = i
+        if settings.running { state.nextChange = i.nextChange(after: now()); scheduleTimer() }
+        persist()
+    }
+
+    public func setLaunchAtLogin(_ on: Bool) { settings.launchAtLogin = on; persist() }
+
+    public func start() {
+        guard canStart else { return }
+        settings.running = true
+        if state.current == nil || !pool.contains(state.current!) {
+            advanceAndApply()
+        } else {
+            state.nextChange = settings.interval.nextChange(after: now())
+            scheduleTimer()
+        }
+        persist()
+    }
+
+    public func pause() {
+        settings.running = false
+        cancelTimer()
+        persist()
+    }
+
+    /// Shows the next wallpaper now. Works while paused (stays paused).
+    public func next() {
+        advanceAndApply()
+        persist()
+    }
+
+    /// Sets one specific wallpaper and pauses rotation.
+    public func setSingle(_ w: Wallpaper) {
+        settings.running = false
+        cancelTimer()
+        if apply(w.url) { state.current = w.relPath }
+        persist()
+    }
+
+    /// Call at launch and on wake: login/wake mode always advances; timed modes advance only when overdue.
+    public func handleLaunchOrWake() {
+        guard settings.running else { return }
+        if settings.interval == .loginWake || RotationEngine.isDue(state, interval: settings.interval, now: now()) {
+            advanceAndApply()
+        } else {
+            scheduleTimer()
+        }
+        persist()
+    }
+
+    // MARK: - Internals
+
+    private func timerFired() {
+        guard settings.running, RotationEngine.isDue(state, interval: settings.interval, now: now()) else {
+            scheduleTimer(); return
+        }
+        advanceAndApply()
+        persist()
+    }
+
+    /// Advances until an existing file is applied (at most pool.count tries). Leaves the picture alone if none works,
+    /// but always schedules the next attempt while running.
+    private func advanceAndApply() {
+        let p = pool
+        var s = state
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<max(p.count, 1) {
+            let (pick, ns) = RotationEngine.advance(s, pool: p, mode: settings.mode, rng: &rng)
+            guard let pick else { break }
+            s = ns
+            let url = root.appendingPathComponent(pick)
+            if FileManager.default.fileExists(atPath: url.path), apply(url) {
+                state = s
+                break
+            }
+        }
+        // Always keep the schedule alive, even if nothing could be applied this time.
+        if settings.running {
+            state.nextChange = settings.interval.nextChange(after: now())
+            scheduleTimer()
+        }
+    }
+
+    private func apply(_ url: URL) -> Bool {
+        do {
+            try setter.set(url)
+            lastError = nil
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    private func scheduleTimer() {
+        cancelTimer()
+        guard settings.running, let at = state.nextChange else { return }
+        let t = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.timerFired() }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func cancelTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func persist() {
+        current = state.current
+        store.settings = settings
+        store.state = state
+    }
+}

@@ -1,0 +1,104 @@
+import SwiftUI
+
+/// Square dark icon button matching the segmented controls.
+struct IconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(Palette.muted)
+            .frame(width: 30, height: 30)
+            .background(Palette.panel2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.line))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Segmented control styled like the HTML's .seg.
+struct Seg<V: Hashable>: View {
+    let options: [(V, String)]
+    @Binding var value: V
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, opt in
+                let on = opt.0 == value
+                Button { value = opt.0 } label: {
+                    Text(opt.1).font(.system(size: 12.5))
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .foregroundStyle(on ? Palette.text : Palette.muted)
+                        .background(on ? Palette.control : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Palette.panel2, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.line))
+    }
+}
+
+/// Title + counts, shown in the window toolbar's leading slot.
+struct HeaderTitle: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        let list = model.filtered
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("Backgrounds").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+            Text("\(list.count) theme\(list.count == 1 ? "" : "s") · \(list.reduce(0) { $0 + $1.wallpapers.count }) wallpapers")
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// Search, filters, rescan and settings, shown in the window toolbar's trailing slot.
+struct HeaderControls: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var searchFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 10) {
+            search
+            Seg(options: [(String?.none, "All")] + model.sources.map { (Optional($0), $0) }, value: $model.source)
+            Seg(options: [(Tone.all, "All"), (.dark, "Dark"), (.light, "Light")], value: $model.tone)
+            Button { model.rescan() } label: {
+                Image(systemName: "arrow.clockwise")
+                    .rotationEffect(.degrees(model.scanning && !reduceMotion ? 360 : 0))
+                    .animation(model.scanning && !reduceMotion ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default,
+                               value: model.scanning)
+            }
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel(model.scanning ? "Rescanning library" : "Rescan library")
+            .help("Rescan your Backgrounds folder for new themes (⌘R)")
+            SettingsLink { Image(systemName: "gearshape") }
+                .buttonStyle(IconButtonStyle())
+                .accessibilityLabel("Settings")
+                .help("Settings (⌘,)")
+        }
+        .fixedSize()
+    }
+
+    private var search: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Palette.faint)
+            TextField("Search themes", text: $model.query)
+                .textFieldStyle(.plain).font(.system(size: 13.5))
+                .focused(searchFocused)
+            Text("/").font(.system(size: 11)).foregroundStyle(Palette.faint)
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line2))
+                .opacity(model.query.isEmpty ? 1 : 0)
+        }
+        .padding(.horizontal, 11)
+        .frame(width: 220, height: 30)
+        .background(searchFocused.wrappedValue ? Color(hex: "#1f1f24") : Palette.panel2,
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(searchFocused.wrappedValue ? Palette.line2 : Palette.line))
+    }
+}
