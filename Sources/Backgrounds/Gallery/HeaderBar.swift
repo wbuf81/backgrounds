@@ -55,7 +55,10 @@ struct HeaderTitle: View {
                 }
             }
             Seg(options: [(Screen.library, "Library"), (.discover, "Discover")],
-                value: Binding(get: { model.screen }, set: { model.screen = $0; if $0 == .discover { model.path.removeAll() } }))
+                value: Binding(get: { model.screen }, set: {
+                    model.screen = $0
+                    if $0 == .discover { model.path.removeAll() } else { model.rescanIfChanged() }
+                }))
         }
         .lineLimit(1)
         .fixedSize()

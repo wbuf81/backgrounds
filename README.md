@@ -1,28 +1,82 @@
+<div align="center">
+
 # Backgrounds
 
-A native macOS app for browsing a local collection of wallpaper themes and putting them on your desktop. Pick one or more themes, choose **Shuffle** or **In order** and an interval, and Backgrounds rotates your wallpaper from the menu bar. It was built for [Omarchy](https://omarchy.org)-style theme wallpapers, but works with any folders of images.
+**A native macOS gallery and rotator for wallpaper themes.**
+Browse your collection, discover new themes, and let your desktop change on its own.
 
-![Backgrounds gallery](docs/screenshot.png)
+[![Tests](https://github.com/wbuf81/backgrounds/actions/workflows/test.yml/badge.svg)](https://github.com/wbuf81/backgrounds/actions/workflows/test.yml)
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)
+![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Features
+<img src="docs/images/gallery.jpg" alt="The Backgrounds gallery: a grid of wallpaper themes, each with a mosaic preview, name, wallpaper count and color swatches" width="100%">
 
-- **Gallery** of every theme with mosaic previews and color swatches. Search (`/`), sort by Recently Added, Name, Most Wallpapers or Author, and filter by favorites, rotation, Discover, Dark/Light or author. New arrivals get a **NEW** badge
-- **Favorites** (♥) and a right-click menu on every theme: Show in Finder, Open on GitHub, Move to Trash
-- **Skip individual wallpapers**: keep a theme in rotation but leave out the pictures you don't like, from the theme page or the viewer
-- **Rotation**: tick any number of themes to mix them into one pool. Shuffle never repeats a picture until it has shown them all. Intervals run from every 5 minutes to every day, or on login/wake
-- **Menu bar** item with the current picture, Next and Pause, so the app keeps rotating with its window closed. It starts at login
-- **Discover**: browse the [Omarchy theme marketplace](https://themes.omarchy.org) inside the app and click **Add to Backgrounds** on any theme to download its wallpapers, colors and link into your library. You can also paste a theme or GitHub link
-- **Theme pages** and a full-screen **viewer** (← → Esc) with one-click *Set as wallpaper*
-- **Ambient backdrop**: the window's background is a blurred, darkened copy of your current wallpaper
-- Picks up new theme folders automatically, or press ↻ / ⌘R
-- Mouse back button, ⌘[ and a swipe right go back. Works with VoiceOver and Reduce Motion
+</div>
 
-## Requirements
+Backgrounds turns a folder of wallpaper themes into something you can browse. Pick one or more themes, choose
+**Shuffle** or **In order** and how often to change, and the app rotates your desktop from the menu bar. It was
+built for [Omarchy](https://omarchy.org)-style theme wallpapers, and it includes a browser for the
+[Omarchy theme marketplace](https://themes.omarchy.org). It also works with any folders of images.
 
-- macOS 26 or later
-- Xcode 26 (Swift 6.2) to build
+It's a small, native SwiftUI app. It has no accounts and no tracking, and it only goes online when you open Discover.
 
-## Build and install
+## Highlights
+
+### 🖼 Themes, your way
+
+Every theme gets its own page with its wallpapers, palette and date added. Click ♥ to favorite a theme. **Add to rotation**
+mixes it into the pool, and **Rotate this theme** shows nothing else.
+
+Don't like one picture in a theme you otherwise love? **Skip it.** Click the check next to any wallpaper and it
+stays out of rotation while the rest of the theme keeps playing.
+
+<img src="docs/images/theme.jpg" alt="A theme page with four wallpapers, one greyed out and labelled 'Skipped in rotation', under a header reading '3 of 4 wallpapers in rotation'" width="100%">
+
+### 🧭 Discover new themes
+
+Open **Discover** to browse [themes.omarchy.org](https://themes.omarchy.org) inside the app. On any theme, click
+**Add to Backgrounds** and the app downloads its wallpapers, colors and GitHub link straight into your library. It shows up
+in the gallery right away. You can also paste any theme or GitHub link.
+
+<img src="docs/images/discover.jpg" alt="The Discover screen showing the Kanso theme on the Omarchy marketplace, with an 'Add to Backgrounds' bar at the bottom" width="100%">
+
+### 🔎 Sort and filter
+
+Sort by **Recently Added**, **Name**, **Most Wallpapers** or **Author**. Filter to your favorites, what's in rotation,
+what you added from Discover, Dark or Light themes, or any set of authors. Newly added themes get a **NEW** badge.
+
+<table>
+  <tr>
+    <td valign="top"><img src="docs/images/sort.png" alt="The Sort menu: Recently Added, Name, Most Wallpapers, Author"></td>
+    <td valign="top"><img src="docs/images/filter.png" alt="The Filter menu: Favorites, In Rotation, Added from Discover, Appearance and Authors"></td>
+  </tr>
+</table>
+
+### 🖥 Full-screen viewer
+
+Click a wallpaper to see it full size. Press ← → to page through, **Set as wallpaper** to use it now, and
+**Skip in Rotation** to drop it from the pool.
+
+<img src="docs/images/viewer.jpg" alt="The full-screen viewer showing a wallpaper of a figure on a mountain in front of a huge orange sun" width="100%">
+
+### ⏱ Lives in your menu bar
+
+<img src="docs/images/menubar.png" alt="The menu bar menu: the current wallpaper, Next Wallpaper, Pause Rotation, Open Backgrounds, Rescan Library, Settings, Launch at Login, About and Quit" width="260" align="right">
+
+Close the window and Backgrounds keeps rotating from the menu bar. You can see what's showing, skip to the next wallpaper, or pause.
+It starts at login, so your desktop keeps changing after a restart.
+
+- **Shuffle** never repeats a picture until it has shown them all
+- Intervals from **every 5 minutes** to **every day**, or **on login/wake**
+- The window's background is a soft, blurred copy of your current wallpaper
+- Right-click any theme for Show in Finder, Open on GitHub or Move to Trash
+
+<br clear="right">
+
+## Install
+
+You need **macOS 26** or later and **Xcode 26** (Swift 6.2).
 
 ```sh
 git clone https://github.com/wbuf81/backgrounds.git
@@ -30,64 +84,108 @@ cd backgrounds
 scripts/build.sh        # builds a release, installs /Applications/Backgrounds.app and opens it
 ```
 
-The script signs the app ad-hoc by default. If you have an Apple Development certificate, sign with it so macOS remembers the app's Documents permission across rebuilds:
+On first launch macOS asks whether Backgrounds may read your Documents folder. That's where your library lives by
+default.
+
+<details>
+<summary><b>Signing with your own certificate (optional)</b></summary>
+
+<br>
+
+The script signs the app ad-hoc by default. If you have an Apple Development certificate, sign with it so macOS
+remembers the app's Documents permission across rebuilds:
 
 ```sh
 security find-identity -v -p codesigning           # find your certificate's SHA-1
 echo 'SIGN_IDENTITY=<sha1>' > scripts/signing.local # git-ignored
 ```
-
-Run the tests with `swift test`.
+</details>
 
 ## Your wallpaper library
 
-By default Backgrounds reads `~/Documents/Backgrounds`. You can choose any other folder in **Settings (⌘,)**. Inside it, each *source* folder holds *theme* folders of images:
+By default Backgrounds reads `~/Documents/Backgrounds`. You can choose any other folder in **Settings (⌘,)**. Each *author*
+folder holds *theme* folders of images:
 
 ```
 Backgrounds/
 ├── bjarneo/
 │   ├── Nord/            borealis-6k.jpg, drift-6k.jpg, …
 │   └── Tokyo Night/     …
-├── someuser/
+├── HANCORE-linux/
 │   └── Last Horizon/    last-horizon-1.jpeg, …
 └── themes.json          (optional)
 ```
 
-Supported formats are JPEG, PNG and WebP. The easiest way to add Omarchy themes is **Discover** (above): it downloads the images in a theme repo's `backgrounds/` folder into `Backgrounds/<owner>/<Theme Name>/` and adds the theme to `themes.json`. You can also copy folders in by hand.
+JPEG, PNG and WebP are supported. The easiest way to fill the library is **Discover**, but you can also drop folders in by
+hand. Backgrounds notices new folders when you switch back to it, or press ↻ / ⌘R.
 
-### Optional `themes.json`
+<details>
+<summary><b>Optional <code>themes.json</code> metadata</b></summary>
 
-Without metadata, Backgrounds takes a theme's colors from its images, decides Dark or Light from their brightness, and turns file names into titles. To set these yourself, add a `themes.json` at the library root:
+<br>
+
+Without metadata, Backgrounds takes a theme's colors from its images, decides Dark or Light from their brightness, and
+turns file names into titles. To set these yourself, add a `themes.json` at the library root. Discover writes entries
+here for you.
 
 ```json
 {
-  "someuser": {
+  "HANCORE-linux": {
     "Last Horizon": {
       "display": "Last Horizon",
       "light": false,
       "colors": ["#c38b7b", "#87a9b0", "#b59790", "#c4d8e2", "#a5a0b6"],
-      "repo": "https://github.com/someuser/omarchy-lasthorizon-theme",
+      "repo": "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme",
       "works": { "last-horizon-1": "Gaze" }
     }
   }
 }
 ```
 
-Every source except `bjarneo` is keyed by folder name. `bjarneo` is keyed by the folder name lowercased, with accents and punctuation removed, for example `rosepinedawn`. `works` maps a file name, without its extension or a `-6k` suffix, to a title. `scripts/extract_meta.py` is a one-time helper that built the original metadata from an HTML gallery.
+Every author except `bjarneo` is keyed by folder name. `bjarneo` is keyed by the folder name lowercased, with accents
+and punctuation removed, for example `rosepinedawn`. `works` maps a file name, without its extension or a `-6k` suffix,
+to a title. `scripts/extract_meta.py` is a one-time helper that built the original metadata from an HTML gallery.
+</details>
+
+## Keyboard and mouse
+
+| Shortcut | Action |
+|---|---|
+| `/` | Search |
+| `Esc` | Clear search, close the viewer, or go back |
+| `←` `→` | Previous / next wallpaper in the viewer |
+| `⌘R` | Rescan the library |
+| `⌘[`, mouse back button, swipe right | Go back |
+| `Return` / `Space` on a focused card | Open the theme / add it to or remove it from rotation |
+| `⌘,` | Settings |
+
+Backgrounds works with VoiceOver and respects Reduce Motion.
 
 ## How it works
 
-- `Sources/BackgroundsCore` holds all the logic: library scanning, metadata, palette and brightness analysis, thumbnails, the rotation engine and schedule, and persistence. It's covered by tests in `Tests/`.
-- `Sources/Backgrounds` holds the SwiftUI/AppKit app: the gallery, theme pages, viewer, settings, menu bar and the `NSWorkspace` wallpaper setter.
-- The app rotates the wallpaper itself; it doesn't use macOS's built-in folder rotation. It must be running to rotate, and it starts at login for that reason.
-- macOS applies the wallpaper to the current Space on each display.
-- The app only goes online in **Discover**: it loads themes.omarchy.org, makes one unauthenticated GitHub API call per theme you open (GitHub allows 60 an hour), and downloads wallpapers from raw.githubusercontent.com. Every download is checked to be a real image before it is kept. Thumbnails are cached in `~/Library/Caches/io.github.wbuf81.Backgrounds`.
+- **`Sources/BackgroundsCore`** holds the logic: library scanning, metadata, palette and brightness analysis, thumbnails,
+  the rotation engine and schedule, sorting and filtering, and the theme installer. It's covered by tests (`swift test`).
+- **`Sources/Backgrounds`** is the SwiftUI/AppKit app: the gallery, theme pages, viewer, Discover, settings, the menu bar
+  and the `NSWorkspace` wallpaper setter.
+- The app rotates the wallpaper itself rather than using macOS's folder rotation, so it needs to be running. That's why it
+  starts at login. macOS applies the wallpaper to the current Space on each display.
+
+### Privacy and network
+
+Backgrounds only goes online in **Discover**. There it loads themes.omarchy.org, makes one unauthenticated GitHub API call
+per theme you open (GitHub allows 60 an hour), and downloads wallpapers from raw.githubusercontent.com. Every download
+is checked to be a real image before it's kept. Settings stay in the app's preferences, and thumbnails are cached in
+`~/Library/Caches/io.github.wbuf81.Backgrounds`.
 
 Design notes and the original implementation plan are in [`docs/`](docs/).
 
 ## Credits
 
-The wallpapers belong to their artists and theme authors, and none are included in this repository. See [bjarneo's Pristine themes](https://bjarneo.github.io/pristine/), [tcballard's themes](https://github.com/tcballard?tab=repositories) and the [Omarchy theme marketplace](https://themes.omarchy.org).
+The wallpapers belong to their artists and theme authors, and none are included in this repository. The screenshots
+show themes by [bjarneo](https://bjarneo.github.io/pristine/), [tcballard](https://github.com/tcballard?tab=repositories),
+[HANCORE-linux](https://github.com/HANCORE-linux), [TammyX44](https://github.com/TammyX44),
+[OldJobobo](https://github.com/OldJobobo) and others from the [Omarchy theme marketplace](https://themes.omarchy.org).
+Go give them a star.
 
 ## License
 

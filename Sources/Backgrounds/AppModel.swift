@@ -134,8 +134,12 @@ enum Screen: String, CaseIterable { case library, discover }
         rescan()
     }
 
+    /// A rescan asked for while one is running (e.g. right after Discover adds a theme) runs once it finishes,
+    /// so the change is never missed.
+    private var rescanQueued = false
+
     func rescan() {
-        guard !scanning else { return }
+        guard !scanning else { rescanQueued = true; return }
         scanning = true
         let root = self.root, caches = Self.caches
         Task.detached(priority: .userInitiated) {
@@ -161,6 +165,10 @@ enum Screen: String, CaseIterable { case library, discover }
                 if !self.didInitialWakeCheck {
                     self.didInitialWakeCheck = true
                     self.controller.handleLaunchOrWake()
+                }
+                if self.rescanQueued {
+                    self.rescanQueued = false
+                    self.rescan()
                 }
             }
         }
