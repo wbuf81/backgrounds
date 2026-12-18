@@ -56,7 +56,11 @@ public actor ThemeInstaller {
         self.http = http
     }
 
+    /// The theme's folder: the one themes.json already records for this repo (any name), else `<owner>/<Theme Name>`.
     public nonisolated func folder(for listing: ThemeListing) -> URL {
+        if let existing = ThemesFile.folder(root: root, source: listing.repo.owner, repo: listing.repo) {
+            return root.appendingPathComponent(listing.repo.owner).appendingPathComponent(existing)
+        }
         var name = listing.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespaces)
         while name.hasPrefix(".") { name.removeFirst() }
@@ -168,6 +172,20 @@ public actor ThemeInstaller {
 
 /// Read-modify-write of `<root>/themes.json`, keeping every existing entry (and unknown keys).
 public enum ThemesFile {
+    /// The folder name recorded under `source` whose repo is `repo` (case-insensitive), if any.
+    /// bjarneo entries are keyed by normalized name, so they can't be mapped back and are skipped.
+    public static func folder(root: URL, source: String, repo: GitHubRepo) -> String? {
+        guard source != "bjarneo",
+              let data = try? Data(contentsOf: root.appendingPathComponent("themes.json")),
+              let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let bySource = all[source] as? [String: Any] else { return nil }
+        let want = repo.url.absoluteString.lowercased()
+        return bySource.first { _, v in
+            guard let r = (v as? [String: Any])?["repo"] as? String else { return false }
+            return GitHubRepo.parse(r)?.url.absoluteString.lowercased() == want
+        }?.key
+    }
+
     public static func upsert(root: URL, source: String, folder: String, meta: ThemeMeta) throws {
         let url = root.appendingPathComponent("themes.json")
         var all = (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]

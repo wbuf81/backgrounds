@@ -11,7 +11,13 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack(path: $model.path) {
-            GalleryView(model: model, controller: controller)
+            Group {
+                if model.screen == .library {
+                    GalleryView(model: model, controller: controller)
+                } else {
+                    DiscoverView(discover: model.discover)
+                }
+            }
                 .toolbar {
                     ToolbarItem(placement: .navigation) { HeaderTitle(model: model) }
                         .sharedBackgroundVisibility(.hidden)
@@ -54,7 +60,7 @@ struct ContentView: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             if model.handleViewerKey(e) { return nil }
             let typing = NSApp.keyWindow?.firstResponder is NSTextView
-            if e.charactersIgnoringModifiers == "/" && !typing && model.path.isEmpty {
+            if e.charactersIgnoringModifiers == "/" && !typing && model.path.isEmpty && model.screen == .library {
                 searchFocused = true
                 return nil
             }

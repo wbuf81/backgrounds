@@ -200,3 +200,30 @@ func lhFake() -> FakeHTTP {
     print("REAL:", listing.name, "by", listing.author, listing.repo.url, "→", files.count, "files:", files.sorted())
     #expect(!files.isEmpty)
 }
+
+@Test func parsesColorsTomlWithNamedColorsOnly() {
+    let toml = """
+    accent = "#973757"
+    red = "#a5293f"
+    green = "#246451"
+    blue = "#334e9a"
+    magenta = "#88417b"
+    cyan = "#176677"
+    mode = "light"
+    """
+    #expect(ThemeColors(toml: toml).colors == ["#973757", "#a5293f", "#246451", "#334e9a", "#88417b"])
+}
+
+@Test func recognizesThemeAlreadyInstalledUnderAnotherNameByRepo() throws {
+    let root = tempDir()
+    let existing = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
+    writeImage(existing.appendingPathComponent("a.png"), gray: 0.3)
+    try ThemesFile.upsert(root: root, source: "HANCORE-linux", folder: "Last Horizon",
+                          meta: ThemeMeta(display: "Last Horizon", light: false, colors: nil,
+                                          repo: URL(string: "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme"), works: nil))
+    let installer = ThemeInstaller(root: root, http: FakeHTTP())
+    let fromLink = ThemeListing(repo: lhRepo)            // name would be "Lasthorizon"
+    #expect(installer.isInstalled(fromLink))
+    #expect(installer.folder(for: fromLink).lastPathComponent == "Last Horizon")
+}

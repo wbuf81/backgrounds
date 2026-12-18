@@ -45,10 +45,16 @@ struct HeaderTitle: View {
 
     var body: some View {
         let list = model.filtered
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("Backgrounds").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
-            Text("\(list.count) theme\(list.count == 1 ? "" : "s") · \(list.reduce(0) { $0 + $1.wallpapers.count }) wallpapers")
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+        HStack(alignment: .center, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Backgrounds").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+                if model.screen == .library {
+                    Text("\(list.count) theme\(list.count == 1 ? "" : "s") · \(list.reduce(0) { $0 + $1.wallpapers.count }) wallpapers")
+                        .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+                }
+            }
+            Seg(options: [(Screen.library, "Library"), (.discover, "Discover")],
+                value: Binding(get: { model.screen }, set: { model.screen = $0; if $0 == .discover { model.path.removeAll() } }))
         }
         .lineLimit(1)
         .fixedSize()
@@ -63,9 +69,11 @@ struct HeaderControls: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            search
-            Seg(options: [(String?.none, "All")] + model.sources.map { (Optional($0), $0) }, value: $model.source)
-            Seg(options: [(Tone.all, "All"), (.dark, "Dark"), (.light, "Light")], value: $model.tone)
+            if model.screen == .library {
+                search
+                Seg(options: [(String?.none, "All")] + model.sources.map { (Optional($0), $0) }, value: $model.source)
+                Seg(options: [(Tone.all, "All"), (.dark, "Dark"), (.light, "Light")], value: $model.tone)
+            }
             Button { model.rescan() } label: {
                 Image(systemName: "arrow.clockwise")
                     .rotationEffect(.degrees(model.scanning && !reduceMotion ? 360 : 0))

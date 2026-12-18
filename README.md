@@ -9,6 +9,7 @@ A native macOS app for browsing a local collection of wallpaper themes and putti
 - **Gallery** of every theme with mosaic previews, color swatches, search (`/`) and Dark/Light and source filters
 - **Rotation**: tick any number of themes to mix them into one pool. Shuffle never repeats a picture until it has shown them all. Intervals run from every 5 minutes to every day, or on login/wake
 - **Menu bar** item with the current picture, Next and Pause, so the app keeps rotating with its window closed. It starts at login
+- **Discover**: browse the [Omarchy theme marketplace](https://themes.omarchy.org) inside the app and click **Add to Backgrounds** on any theme to download its wallpapers, colors and link into your library. You can also paste a theme or GitHub link
 - **Theme pages** and a full-screen **viewer** (← → Esc) with one-click *Set as wallpaper*
 - **Ambient backdrop**: the window's background is a blurred, darkened copy of your current wallpaper
 - Picks up new theme folders automatically, or press ↻ / ⌘R
@@ -50,7 +51,7 @@ Backgrounds/
 └── themes.json          (optional)
 ```
 
-Supported formats are JPEG, PNG and WebP. To add an Omarchy theme, browse [themes.omarchy.org](https://themes.omarchy.org), open the theme's GitHub repo, and copy its `backgrounds/` folder into `Backgrounds/<owner>/<Theme Name>/`.
+Supported formats are JPEG, PNG and WebP. The easiest way to add Omarchy themes is **Discover** (above): it downloads the images in a theme repo's `backgrounds/` folder into `Backgrounds/<owner>/<Theme Name>/` and adds the theme to `themes.json`. You can also copy folders in by hand.
 
 ### Optional `themes.json`
 
@@ -78,7 +79,7 @@ Every source except `bjarneo` is keyed by folder name. `bjarneo` is keyed by the
 - `Sources/Backgrounds` holds the SwiftUI/AppKit app: the gallery, theme pages, viewer, settings, menu bar and the `NSWorkspace` wallpaper setter.
 - The app rotates the wallpaper itself; it doesn't use macOS's built-in folder rotation. It must be running to rotate, and it starts at login for that reason.
 - macOS applies the wallpaper to the current Space on each display.
-- The app never touches the network. Thumbnails are cached in `~/Library/Caches/io.github.wbuf81.Backgrounds`.
+- The app only goes online in **Discover**: it loads themes.omarchy.org, makes one unauthenticated GitHub API call per theme you open (GitHub allows 60 an hour), and downloads wallpapers from raw.githubusercontent.com. Every download is checked to be a real image before it is kept. Thumbnails are cached in `~/Library/Caches/io.github.wbuf81.Backgrounds`.
 
 Design notes and the original implementation plan are in [`docs/`](docs/).
 

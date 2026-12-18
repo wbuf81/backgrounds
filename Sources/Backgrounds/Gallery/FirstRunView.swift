@@ -54,8 +54,10 @@ struct FirstRunView: View {
                 Button("Choose Another Folder…") { model.chooseFolder() }.buttonStyle(PanelButtonStyle())
                 Button("Rescan") { model.rescan() }.buttonStyle(PanelButtonStyle())
             }
-            Link("Browse themes at themes.omarchy.org ↗", destination: URL(string: "https://themes.omarchy.org")!)
-                .font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+            if model.rootExists {
+                Button("Find themes in Discover →") { model.screen = .discover }
+                    .buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Palette.muted)
+            }
         }
         .padding(.vertical, 90)
         .frame(maxWidth: .infinity)

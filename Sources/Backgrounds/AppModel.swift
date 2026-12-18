@@ -4,6 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 enum Tone: String, CaseIterable { case all, dark, light }
+enum Screen: String, CaseIterable { case library, discover }
 
 @MainActor final class AppModel: ObservableObject {
     static let defaultRoot = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Backgrounds")
@@ -26,6 +27,12 @@ enum Tone: String, CaseIterable { case all, dark, light }
     @Published var tone: Tone = .all
     @Published var path: [String] = []
     @Published var viewer: ViewerState?
+    @Published var screen: Screen = .library
+    /// Downloads marketplace themes into the library folder.
+    private(set) lazy var installer = ThemeInstaller(root: root)
+    /// Created the first time Discover opens (it owns a web view).
+    private(set) lazy var discover = DiscoverModel(app: self)
+    private var pendingOpenKey: String?
 
     let controller: RotationController
     let thumbs = ThumbnailCache(dir: caches.appendingPathComponent("thumbs"))
@@ -83,6 +90,7 @@ enum Tone: String, CaseIterable { case all, dark, light }
         UserDefaults.standard.set(url.path, forKey: Self.rootKey)
         root = url
         controller.setRoot(url)
+        installer = ThemeInstaller(root: url)
         path.removeAll()
         lastSignature = nil
         rescan()
@@ -114,6 +122,11 @@ enum Tone: String, CaseIterable { case all, dark, light }
                 if result != self.themes { self.themes = result }
                 self.loaded = true
                 self.controller.update(themes: result)
+                if let key = self.pendingOpenKey, result.contains(where: { $0.key == key }) {
+                    self.pendingOpenKey = nil
+                    self.screen = .library
+                    self.path = [key]
+                }
                 if !self.didInitialWakeCheck {
                     self.didInitialWakeCheck = true
                     self.controller.handleLaunchOrWake()
@@ -159,10 +172,22 @@ enum Tone: String, CaseIterable { case all, dark, light }
         return true
     }
 
-    /// Back one level: closes the viewer if open, else leaves the theme page. Returns false at the gallery.
+    /// Shows a theme's page (switching to the library), waiting for the next scan if it isn't loaded yet.
+    func open(themeKey key: String) {
+        if themes.contains(where: { $0.key == key }) {
+            screen = .library
+            path = [key]
+        } else {
+            pendingOpenKey = key
+            rescan()
+        }
+    }
+
+    /// Back one level: closes the viewer, leaves the theme page, or goes back in Discover. False when there's nowhere to go.
     @discardableResult
     func goBack() -> Bool {
         if viewer != nil { viewer = nil; return true }
+        if screen == .discover { return discover.goBack() }
         if !path.isEmpty { path.removeLast(); return true }
         return false
     }

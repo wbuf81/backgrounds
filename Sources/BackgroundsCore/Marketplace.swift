@@ -102,8 +102,12 @@ public struct ThemeColors: Equatable, Sendable {
             values[String(m.1)] = String(m.2)
         }
         isLight = values["mode"].map { $0.lowercased() == "light" }
+        // Prefer the ANSI palette (color1…); themes that only name their colors use accent + red/green/blue/….
+        let ansi = ["color1", "color2", "color4", "color5", "color6"]
+        let named = ["accent", "red", "green", "blue", "magenta", "cyan", "yellow", "orange"]
+        let order = ansi.contains(where: { values[$0] != nil }) ? ansi + ["accent"] : named
         var picked: [String] = []
-        for key in ["color1", "color2", "color4", "color5", "color6", "accent"] {
+        for key in order {
             guard let v = values[key]?.lowercased(), v.wholeMatch(of: /#[0-9a-f]{6}/) != nil, !picked.contains(v) else { continue }
             picked.append(v)
             if picked.count == 5 { break }
