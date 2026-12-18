@@ -62,9 +62,16 @@ Click a wallpaper to see it full size. Press ← → to page through, **Set as w
 
 ### ⏱ Lives in your menu bar
 
-<img src="docs/images/menubar.png" alt="The menu bar menu: the current wallpaper, Next Wallpaper, Pause Rotation, Open Backgrounds, Rescan Library, Settings, Launch at Login, About and Quit" width="260" align="right">
+<img src="docs/images/menubar.png" alt="The menu bar panel: a large preview of the current wallpaper with a 'Next in 3 min' badge and a countdown bar, back, pause and next buttons, a shuffle toggle and interval menu, three 'Up next' thumbnails, and an Open Backgrounds button" width="300" align="right">
 
-Close the window and Backgrounds keeps rotating from the menu bar. You can see what's showing, skip to the next wallpaper, or pause.
+Close the window and Backgrounds keeps rotating from the menu bar. Its icon is a tiny live thumbnail of your
+current wallpaper, and clicking it opens a panel with:
+
+- **Now showing:** a big preview with the theme's colors and a countdown to the next change. Click it to open that theme
+- **⏮ ⏸ ⏭** to go back, pause or skip ahead, plus quick toggles for Shuffle and the interval
+- **Up next:** the next three wallpapers. Click one to show it now
+- A big **Open Backgrounds** button (⌘O)
+
 It starts at login, so your desktop keeps changing after a restart.
 
 - **Shuffle** never repeats a picture until it has shown them all

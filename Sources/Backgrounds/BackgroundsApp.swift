@@ -72,8 +72,11 @@ struct BackgroundsApp: App {
             SettingsView(model: model, controller: model.controller)
         }
 
-        MenuBarExtra("Backgrounds", systemImage: "photo.on.rectangle") {
+        MenuBarExtra {
             MenuBarView(model: model, controller: model.controller)
+        } label: {
+            MenuBarLabel(model: model, controller: model.controller)
         }
+        .menuBarExtraStyle(.window)
     }
 }

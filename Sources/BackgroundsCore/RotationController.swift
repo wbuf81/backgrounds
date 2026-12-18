@@ -15,7 +15,8 @@ import Foundation
     private let setter: WallpaperSetting
     private var root: URL
     private let now: () -> Date
-    private var state: RotationState
+    /// Published so views (the menu bar panel) refresh when "Up next" or "back" change.
+    @Published private var state: RotationState
     private var themes: [Theme] = []
     private var timer: Timer?
 
@@ -35,13 +36,53 @@ import Foundation
     public var pool: [String] { RotationEngine.pool(themes: themes, selected: settings.selected, excluded: settings.excluded) }
     public var canStart: Bool { !pool.isEmpty }
     public var nextChange: Date? { settings.running ? state.nextChange : nil }
+    /// The next few planned wallpapers (relPaths).
+    public var upNext: [String] { state.queue }
+    public var canGoBack: Bool { !state.history.isEmpty }
+    static let upNextCount = 3
+
+    private func replan() {
+        var rng = SystemRandomNumberGenerator()
+        state = RotationEngine.planned(state, pool: pool, mode: settings.mode, count: Self.upNextCount, rng: &rng)
+    }
+
+    /// Goes back to the previous wallpaper. Keeps rotating (the timer restarts).
+    public func previous() {
+        let p = pool
+        var s = state
+        while true {
+            let (pick, ns) = RotationEngine.back(s, pool: p)
+            guard let pick else { return }
+            s = ns
+            if FileManager.default.fileExists(atPath: root.appendingPathComponent(pick).path),
+               apply(root.appendingPathComponent(pick)) { break }
+        }
+        state = s
+        afterManualChange()
+    }
+
+    /// Shows one of the "Up next" wallpapers now. Keeps rotating (the timer restarts).
+    public func jump(to relPath: String) {
+        guard apply(root.appendingPathComponent(relPath)) else { return }
+        state = RotationEngine.jump(state, to: relPath)
+        afterManualChange()
+    }
+
+    private func afterManualChange() {
+        replan()
+        if settings.running {
+            state.nextChange = settings.interval.nextChange(after: now())
+            scheduleTimer()
+        }
+        persist()
+    }
 
     /// Replaces the library (after a scan) and drops history for wallpapers that no longer exist.
     public func update(themes: [Theme]) {
         self.themes = themes
         // An empty scan (e.g. Documents not readable yet at login) must not switch rotation off:
         // keep `running` and let the next scan + tick pick up again.
-        if !pool.isEmpty { state = RotationEngine.reconcile(state, pool: pool) }
+        if !pool.isEmpty { state = RotationEngine.reconcile(state, pool: pool); replan() }
         persist()
     }
 
@@ -65,10 +106,16 @@ import Foundation
             if p.isEmpty { settings.running = false; cancelTimer() }
             else if let cur = state.current, !p.contains(cur) { advanceAndApply() }
         }
+        replan()
         persist()
     }
 
-    public func setMode(_ m: RotationMode) { settings.mode = m; persist() }
+    public func setMode(_ m: RotationMode) {
+        settings.mode = m
+        state.queue = []
+        replan()
+        persist()
+    }
 
     public func setInterval(_ i: RotationInterval) {
         settings.interval = i
@@ -106,7 +153,7 @@ import Foundation
     public func setSingle(_ w: Wallpaper) {
         settings.running = false
         cancelTimer()
-        if apply(w.url) { state.current = w.relPath }
+        if apply(w.url) { state = RotationEngine.jump(state, to: w.relPath); replan() }
         persist()
     }
 
@@ -147,6 +194,7 @@ import Foundation
                 break
             }
         }
+        replan()
         // Always keep the schedule alive, even if nothing could be applied this time.
         if settings.running {
             state.nextChange = settings.interval.nextChange(after: now())

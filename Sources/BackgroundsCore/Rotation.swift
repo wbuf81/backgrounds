@@ -32,11 +32,30 @@ public struct RotationState: Codable, Equatable, Sendable {
     /// Shuffle history: relPaths shown since the pool was last exhausted.
     public var shown: [String]
     public var nextChange: Date?
+    /// Planned upcoming picks ("Up next"), taken in order by `advance`.
+    public var queue: [String]
+    /// Previously shown wallpapers, most recent last (for "back").
+    public var history: [String]
 
-    public init(current: String? = nil, shown: [String] = [], nextChange: Date? = nil) {
+    public init(current: String? = nil, shown: [String] = [], nextChange: Date? = nil,
+                queue: [String] = [], history: [String] = []) {
         self.current = current
         self.shown = shown
         self.nextChange = nextChange
+        self.queue = queue
+        self.history = history
+    }
+
+    enum CodingKeys: String, CodingKey { case current, shown, nextChange, queue, history }
+
+    /// Tolerates state saved by older versions.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        current = try c.decodeIfPresent(String.self, forKey: .current)
+        shown = try c.decodeIfPresent([String].self, forKey: .shown) ?? []
+        nextChange = try c.decodeIfPresent(Date.self, forKey: .nextChange)
+        queue = try c.decodeIfPresent([String].self, forKey: .queue) ?? []
+        history = try c.decodeIfPresent([String].self, forKey: .history) ?? []
     }
 }
 
@@ -53,12 +72,72 @@ public enum RotationEngine {
             .filter { !excluded.contains($0) }
     }
 
-    /// Drops shuffle history that is no longer in the pool. Leaves `current` alone.
+    public static let historyLimit = 20
+
+    /// Drops shuffle history, planned picks and back-history that are no longer in the pool. Leaves `current` alone.
     public static func reconcile(_ s: RotationState, pool: [String]) -> RotationState {
         let inPool = Set(pool)
         var out = s
         out.shown = s.shown.filter(inPool.contains)
+        out.queue = s.queue.filter(inPool.contains)
+        out.history = s.history.filter(inPool.contains)
         return out
+    }
+
+    /// Tops up the planned picks to `count` (fewer for small pools). In order: the next ones after `current`.
+    /// Shuffle: keeps existing plans and adds random pictures not yet shown, never repeating within the plan.
+    public static func planned(_ s: RotationState, pool: [String], mode: RotationMode, count: Int,
+                               rng: inout some RandomNumberGenerator) -> RotationState {
+        var out = reconcile(s, pool: pool)
+        guard !pool.isEmpty else { out.queue = []; return out }
+        switch mode {
+        case .inOrder:
+            var q: [String] = []
+            var cur = s.current
+            while q.count < count {
+                let (next, _) = advance(RotationState(current: cur), pool: pool, mode: .inOrder, rng: &rng)
+                guard let next, next != s.current, !q.contains(next) else { break }
+                q.append(next)
+                cur = next
+            }
+            out.queue = q
+        case .shuffle:
+            var q: [String] = []
+            for p in out.queue where p != s.current && !q.contains(p) { q.append(p) }
+            while q.count < count {
+                let taken = Set(q).union([s.current].compactMap { $0 })
+                var candidates = pool.filter { !taken.contains($0) && !out.shown.contains($0) }
+                if candidates.isEmpty { candidates = pool.filter { !taken.contains($0) } }
+                guard let pick = candidates.randomElement(using: &rng) else { break }
+                q.append(pick)
+            }
+            out.queue = q
+        }
+        return out
+    }
+
+    /// Goes back to the previously shown wallpaper; the current one becomes the next planned pick.
+    public static func back(_ s: RotationState, pool: [String]) -> (String?, RotationState) {
+        var out = reconcile(s, pool: pool)
+        guard let prev = out.history.popLast() else { return (nil, s) }
+        if let cur = s.current, pool.contains(cur), !out.queue.contains(cur) { out.queue.insert(cur, at: 0) }
+        out.current = prev
+        return (prev, out)
+    }
+
+    /// Shows a specific wallpaper now (e.g. one from "Up next"), remembering the current one for "back".
+    public static func jump(_ s: RotationState, to relPath: String) -> RotationState {
+        var out = s
+        if let cur = s.current, cur != relPath { pushHistory(&out, cur) }
+        out.current = relPath
+        out.queue.removeAll { $0 == relPath }
+        if !out.shown.contains(relPath) { out.shown.append(relPath) }
+        return out
+    }
+
+    static func pushHistory(_ s: inout RotationState, _ relPath: String) {
+        s.history.append(relPath)
+        if s.history.count > historyLimit { s.history.removeFirst(s.history.count - historyLimit) }
     }
 
     /// Picks the next wallpaper. Returns nil (and the unchanged state) for an empty pool.
@@ -66,6 +145,19 @@ public enum RotationEngine {
                                rng: inout some RandomNumberGenerator) -> (String?, RotationState) {
         guard !pool.isEmpty else { return (nil, s) }
         var out = s
+        if let cur = s.current { pushHistory(&out, cur) }
+        // Planned picks first.
+        let inPool = Set(pool)
+        while !out.queue.isEmpty {
+            let p = out.queue.removeFirst()
+            guard inPool.contains(p), p != s.current else { continue }
+            if mode == .shuffle {
+                if inPool.isSubset(of: Set(out.shown + [p])) { out.shown = [] }
+                out.shown.append(p)
+            }
+            out.current = p
+            return (p, out)
+        }
         let pick: String
         switch mode {
         case .shuffle:
