@@ -32,9 +32,14 @@ public struct ThemeListing: Equatable, Hashable, Sendable {
     public let repo: GitHubRepo
     public let name: String
     public let author: String
+    /// The marketplace page it came from, and its one-line description.
+    public let page: URL?
+    public let blurb: String?
 
-    public init(repo: GitHubRepo, name: String? = nil, author: String? = nil) {
+    public init(repo: GitHubRepo, name: String? = nil, author: String? = nil, page: URL? = nil, blurb: String? = nil) {
         self.repo = repo
+        self.page = page
+        self.blurb = blurb
         self.name = name ?? Self.name(fromRepo: repo.name)
         self.author = author ?? repo.owner
     }
@@ -64,7 +69,7 @@ public enum Marketplace {
 
     /// Reads the repo from the page's install command (or its first theme GitHub link) and the
     /// name/author from "<title>Name by Author - Omarchy Theme Marketplace</title>".
-    public static func listing(fromHTML html: String) -> ThemeListing? {
+    public static func listing(fromHTML html: String, page: URL? = nil) -> ThemeListing? {
         var repo: GitHubRepo?
         if let m = html.firstMatch(of: /omarchy theme install (https:\/\/github\.com\/[^\s"<&]+)/) {
             repo = GitHubRepo.parse(String(m.1))
@@ -80,7 +85,12 @@ public enum Marketplace {
             name = decodeEntities(String(t.1))
             author = decodeEntities(String(t.2))
         }
-        return ThemeListing(repo: repo, name: name, author: author)
+        var blurb: String?
+        if let d = html.firstMatch(of: /<meta name="description" content="([^"]*)"/) {
+            let text = decodeEntities(String(d.1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty && !text.hasPrefix("Browse, preview, and install") { blurb = text }
+        }
+        return ThemeListing(repo: repo, name: name, author: author, page: page, blurb: blurb)
     }
 
     static func decodeEntities(_ s: String) -> String {

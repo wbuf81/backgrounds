@@ -38,6 +38,9 @@ enum Screen: String, CaseIterable { case library, discover }
     private var pendingOpenKey: String?
 
     let controller: RotationController
+    /// GitHub details for theme pages, cached on disk for a day.
+    let repoInfo = RepoInfoService(cacheDir: caches.appendingPathComponent("repos"))
+    static let showRepoInfoKey = "themes.showGitHubInfo"
     let thumbs = ThumbnailCache(dir: caches.appendingPathComponent("thumbs"))
     @Published private(set) var scanning = false
     @Published private(set) var lastScan: Date?

@@ -26,6 +26,9 @@ public struct Theme: Identifiable, Hashable, Sendable {
     public var added: Date = .distantPast
     /// Added through Discover (recorded in themes.json).
     public var fromDiscover = false
+    /// The theme's themes.omarchy.org page and one-line description, when known.
+    public var marketplace: URL?
+    public var about: String?
 
     /// Added within the last 7 days.
     public func isNew(now: Date = Date()) -> Bool { now.timeIntervalSince(added) < 7 * 86400 }
@@ -99,7 +102,7 @@ public enum LibraryScanner {
         return Theme(key: "\(source)/\(folder)", source: source, folder: folder, name: m?.display ?? folder,
                      wallpapers: wallpapers, colors: colors, isLight: isLight ?? false, repo: m?.repo,
                      added: (try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast,
-                     fromDiscover: m?.discover ?? false)
+                     fromDiscover: m?.discover ?? false, marketplace: m?.marketplace, about: m?.about)
     }
 
     /// Themes to badge as New: added in the last 7 days, but not part of the library's first batch

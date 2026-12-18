@@ -25,7 +25,9 @@ It's a small, native SwiftUI app. It has no accounts and no tracking, and it onl
 
 ### 🖼 Themes, your way
 
-Every theme gets its own page with its wallpapers, palette and date added. Click ♥ to favorite a theme. **Add to rotation**
+Every theme gets its own page with its wallpapers and an **About** sidebar. It shows the author's avatar and profile,
+the repo's description, ★ stars, license, last update and tags from GitHub, the palette (click a color to copy it),
+and what's in your library. Click ♥ to favorite a theme. **Add to rotation**
 mixes it into the pool, and **Rotate this theme** shows nothing else.
 
 Don't like one picture in a theme you otherwise love? **Skip it.** Click the check next to any wallpaper and it
@@ -171,7 +173,7 @@ Backgrounds works with VoiceOver and respects Reduce Motion.
 ## How it works
 
 - **`Sources/BackgroundsCore`** holds the logic: library scanning, metadata, palette and brightness analysis, thumbnails,
-  the rotation engine and schedule, sorting and filtering, and the theme installer. It's covered by tests (`swift test`).
+  the rotation engine and schedule, sorting and filtering, the theme installer and the GitHub repo info cache. It's covered by tests (`swift test`).
 - **`Sources/Backgrounds`** is the SwiftUI/AppKit app: the gallery, theme pages, viewer, Discover, settings, the menu bar
   and the `NSWorkspace` wallpaper setter.
 - The app rotates the wallpaper itself rather than using macOS's folder rotation, so it needs to be running. That's why it
@@ -179,9 +181,15 @@ Backgrounds works with VoiceOver and respects Reduce Motion.
 
 ### Privacy and network
 
-Backgrounds only goes online in **Discover**. There it loads themes.omarchy.org, makes one unauthenticated GitHub API call
-per theme you open (GitHub allows 60 an hour), and downloads wallpapers from raw.githubusercontent.com. Every download
-is checked to be a real image before it's kept. Settings stay in the app's preferences, and thumbnails are cached in
+Backgrounds goes online in two places, and nowhere else:
+
+- **Discover** loads themes.omarchy.org, makes one unauthenticated GitHub API call per theme you open (GitHub allows 60
+  an hour), and downloads wallpapers from raw.githubusercontent.com. Every download is checked to be a real image before
+  it's kept.
+- **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
+  so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
+
+ Settings stay in the app's preferences, and thumbnails are cached in
 `~/Library/Caches/io.github.wbuf81.Backgrounds`.
 
 Design notes and the original implementation plan are in [`docs/`](docs/).

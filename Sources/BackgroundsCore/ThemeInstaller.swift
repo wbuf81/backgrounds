@@ -132,7 +132,8 @@ public actor ThemeInstaller {
         try ThemesFile.upsert(root: root, source: remote.listing.repo.owner, folder: dest.lastPathComponent,
                               meta: ThemeMeta(display: remote.listing.name, light: colors.isLight,
                                               colors: colors.colors.isEmpty ? nil : colors.colors,
-                                              repo: remote.listing.repo.url, works: nil, discover: true))
+                                              repo: remote.listing.repo.url, works: nil, discover: true,
+                                              marketplace: remote.listing.page, about: remote.listing.blurb))
         return dest
     }
 
@@ -145,7 +146,17 @@ public actor ThemeInstaller {
         return URL(string: "https://raw.githubusercontent.com/\(r.owner)/\(r.name)/HEAD/\(encoded)")!
     }
 
-    private func fetch(_ url: URL) async throws -> Data {
+    private func fetch(_ url: URL) async throws -> Data { try await githubGET(http, url) }
+
+    static func isImage(_ data: Data) -> Bool {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(src) > 0,
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return false }
+        return (props[kCGImagePropertyPixelWidth] as? Int ?? 0) > 0
+    }
+}
+
+/// GET with GitHub's error handling: rate limits (with reset time), 404 and other statuses become `InstallError`s.
+func githubGET(_ http: HTTPClient, _ url: URL) async throws -> Data {
         let data: Data, resp: HTTPURLResponse
         do { (data, resp) = try await http.get(url) } catch let e as InstallError { throw e } catch {
             throw InstallError.network(error.localizedDescription)
@@ -161,13 +172,6 @@ public actor ThemeInstaller {
         case 404: throw InstallError.notFound
         default: throw InstallError.http(resp.statusCode)
         }
-    }
-
-    static func isImage(_ data: Data) -> Bool {
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(src) > 0,
-              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return false }
-        return (props[kCGImagePropertyPixelWidth] as? Int ?? 0) > 0
-    }
 }
 
 /// Read-modify-write of `<root>/themes.json`, keeping every existing entry (and unknown keys).

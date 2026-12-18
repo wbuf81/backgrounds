@@ -1,0 +1,26 @@
+{
+ "name": "omarchy-lasthorizon-theme",
+ "full_name": "HANCORE-linux/omarchy-lasthorizon-theme",
+ "html_url": "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme",
+ "description": "A fleeting vision of twilight — where warmth, silence, and beauty fade into the sun’s final breath.",
+ "homepage": "",
+ "stargazers_count": 46,
+ "forks_count": 5,
+ "pushed_at": "2026-10-12T23:29:04Z",
+ "updated_at": "2026-12-10T14:26:14Z",
+ "topics": [
+  "archlinux",
+  "omarchy",
+  "omarchy-theme",
+  "ricing"
+ ],
+ "license": {
+  "spdx_id": "MIT",
+  "name": "MIT License"
+ },
+ "owner": {
+  "login": "HANCORE-linux",
+  "avatar_url": "https://avatars.githubusercontent.com/u/230438592?v=4",
+  "html_url": "https://github.com/HANCORE-linux"
+ }
+}

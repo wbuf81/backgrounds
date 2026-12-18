@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var controller: RotationController
+    @AppStorage(AppModel.showRepoInfoKey) private var showRepoInfo = true
 
     var body: some View {
         Form {
@@ -40,6 +41,11 @@ struct SettingsView: View {
                 Toggle("Launch at login", isOn: Binding(get: { controller.settings.launchAtLogin },
                                                         set: { model.setLaunchAtLogin($0) }))
                 Text("Keeps rotation running after you restart your Mac. Backgrounds lives in the menu bar when its window is closed.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Theme pages") {
+                Toggle("Show GitHub info", isOn: $showRepoInfo)
+                Text("Theme pages show the author, description, stars and license from the theme's GitHub repo. Backgrounds looks each repo up at most once a day and remembers it. Turn this off to keep theme pages offline.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

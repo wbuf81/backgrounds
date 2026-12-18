@@ -9,9 +9,16 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
     public var works: [String: String]?
     /// True for themes added through Discover.
     public var discover: Bool?
+    /// The theme's page on themes.omarchy.org, if added from there.
+    public var marketplace: URL?
+    /// One-line description (from the marketplace).
+    public var about: String?
 
-    public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?, discover: Bool? = nil) {
+    public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?,
+                discover: Bool? = nil, marketplace: URL? = nil, about: String? = nil) {
         self.discover = discover
+        self.marketplace = marketplace
+        self.about = about
         self.display = display
         self.light = light
         self.colors = colors

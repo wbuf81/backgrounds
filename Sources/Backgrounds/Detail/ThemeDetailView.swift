@@ -60,9 +60,6 @@ struct ThemeDetailView: View {
                                   systemImage: inRotation ? "minus" : "plus")
                         }
                         .buttonStyle(PanelButtonStyle())
-                        if let repo = t.repo {
-                            Link(destination: repo) { Text("GitHub ↗") }.buttonStyle(PanelButtonStyle())
-                        }
                         Menu {
                             Button("Show in Finder", systemImage: "folder") { model.showInFinder(t) }
                             Divider()
@@ -74,14 +71,14 @@ struct ThemeDetailView: View {
                 }
                 .padding(.bottom, 30)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: 22)], spacing: 26) {
-                    ForEach(Array(t.wallpapers.enumerated()), id: \.element.id) { i, w in
-                        WallTile(wallpaper: w, isCurrent: controller.current == w.relPath,
-                                 included: !controller.isExcluded(w.relPath),
-                                 onOpen: { model.viewer = ViewerState(themeKey: t.key, index: i) },
-                                 onSet: { controller.setSingle(w) },
-                                 onInclude: { controller.setExcluded(w.relPath, !$0) },
-                                 onReveal: { NSWorkspace.shared.activateFileViewerSelecting([w.url]) })
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 28) {
+                        wallGrid(t).frame(minWidth: 640, maxWidth: .infinity, alignment: .topLeading)
+                        AboutPanel(theme: t, controller: controller).frame(width: 330)
+                    }
+                    VStack(alignment: .leading, spacing: 28) {
+                        wallGrid(t)
+                        AboutPanel(theme: t, controller: controller)
                     }
                 }
             }
@@ -100,6 +97,19 @@ struct ThemeDetailView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .navigationBarBackButtonHidden(true)
+    }
+
+    private func wallGrid(_ t: Theme) -> some View {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 22)], spacing: 26) {
+                    ForEach(Array(t.wallpapers.enumerated()), id: \.element.id) { i, w in
+                        WallTile(wallpaper: w, isCurrent: controller.current == w.relPath,
+                                 included: !controller.isExcluded(w.relPath),
+                                 onOpen: { model.viewer = ViewerState(themeKey: t.key, index: i) },
+                                 onSet: { controller.setSingle(w) },
+                                 onInclude: { controller.setExcluded(w.relPath, !$0) },
+                                 onReveal: { NSWorkspace.shared.activateFileViewerSelecting([w.url]) })
+                    }
+                }
     }
 
     /// Soft color wash behind the header, like the HTML's .sheet-glow.

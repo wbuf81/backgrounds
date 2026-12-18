@@ -78,7 +78,7 @@ import WebKit
             checkTask?.cancel()
             checkTask = Task { [http] in
                 guard let (data, _) = try? await http.get(u), !Task.isCancelled else { return }
-                if let listing = Marketplace.listing(fromHTML: String(decoding: data, as: UTF8.self)) {
+                if let listing = Marketplace.listing(fromHTML: String(decoding: data, as: UTF8.self), page: u) {
                     self.check(listing)
                 } else {
                     self.state = .failed(nil, "This theme page has no GitHub link")
