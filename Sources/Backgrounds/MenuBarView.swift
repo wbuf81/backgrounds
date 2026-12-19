@@ -15,6 +15,11 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             hero
+            if let err = controller.lastError {
+                Label("Couldn't set the wallpaper: \(err)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11.5)).foregroundStyle(Color(hex: "#e5b567")).lineLimit(2)
+                    .padding(.top, 10)
+            }
             progress.padding(.top, 10)
             transport.padding(.top, 12)
             upNext.padding(.top, 16)
@@ -45,7 +50,7 @@ struct MenuBarView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(f?.0.title ?? "Nothing showing yet")
                         .font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
-                    Text(f.map { "\($0.1.name) · \($0.1.source)" } ?? "Pick themes in Backgrounds to start")
+                    Text(f.map { "\($0.1.name) · \($0.1.source)" } ?? (controller.poolProblem == .allSkipped ? "Every wallpaper in your themes is skipped" : "Pick themes in Backgrounds to start"))
                         .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -73,7 +78,7 @@ struct MenuBarView: View {
     private var statusPill: some View {
         TimelineView(.periodic(from: .now, by: 15)) { ctx in
             HStack(spacing: 5) {
-                Image(systemName: controller.settings.running ? (controller.settings.mode == .shuffle ? "shuffle" : "repeat") : "pause.fill")
+                Image(systemName: controller.settings.running ? (controller.settings.mode == .shuffle ? "shuffle" : "list.number") : "pause.fill")
                     .font(.system(size: 9, weight: .heavy))
                 Text(statusText(now: ctx.date)).monospacedDigit()
             }
@@ -89,7 +94,7 @@ struct MenuBarView: View {
 
     private func statusText(now: Date) -> String {
         guard controller.settings.running else { return "Paused" }
-        guard let next = controller.nextChange else { return "Changes on login / wake" }
+        guard let next = controller.nextChange else { return "Changes on login and wake" }
         let mins = Int((next.timeIntervalSince(now) / 60).rounded(.up))
         if mins <= 1 { return "Next in under a minute" }
         if mins < 60 { return "Next in \(mins) min" }
@@ -144,7 +149,7 @@ struct MenuBarView: View {
                 .accessibilityLabel("Next wallpaper")
             Spacer()
             Button { controller.setMode(s.mode == .shuffle ? .inOrder : .shuffle) } label: {
-                Image(systemName: s.mode == .shuffle ? "shuffle" : "repeat")
+                Image(systemName: s.mode == .shuffle ? "shuffle" : "list.number")
             }
             .buttonStyle(GlassCircleStyle(small: true))
             .help(s.mode == .shuffle ? "Shuffle (click for In order)" : "In order (click for Shuffle)")
@@ -178,7 +183,7 @@ struct MenuBarView: View {
         case .min30: "30 min"
         case .hour1: "1 hr"
         case .day1: "Daily"
-        case .loginWake: "Login"
+        case .loginWake: "Wake"
         }
     }
 
@@ -191,7 +196,7 @@ struct MenuBarView: View {
                 HStack {
                     Text("UP NEXT").font(.system(size: 10.5, weight: .bold)).tracking(1.4).foregroundStyle(.white.opacity(0.6))
                     Spacer()
-                    Text("click to show now").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4))
+                    Text("click to show now").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.6))
                 }
                 HStack(spacing: 9) {
                     ForEach(Array(items.enumerated()), id: \.element.0.id) { i, item in
@@ -229,11 +234,11 @@ struct MenuBarView: View {
                 .buttonStyle(GlassCircleStyle(small: true, bare: true)).help("Settings").accessibilityLabel("Settings")
             Button { model.rescan() } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(GlassCircleStyle(small: true, bare: true)).help("Rescan library").accessibilityLabel("Rescan library")
-            Button { showAbout() } label: { Image(systemName: "info.circle") }
+            Button { showAbout(root: model.root) } label: { Image(systemName: "info.circle") }
                 .buttonStyle(GlassCircleStyle(small: true, bare: true)).help("About Backgrounds").accessibilityLabel("About Backgrounds")
             Spacer()
             Text("\(controller.pool.count) wallpapers in rotation").font(.system(size: 11)).monospacedDigit()
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.6))
             Spacer()
             Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
                 .buttonStyle(GlassCircleStyle(small: true, bare: true)).keyboardShortcut("q")
@@ -396,11 +401,12 @@ struct MenuBarLabel: View {
     }
 }
 
-@MainActor func showAbout() {
+@MainActor func showAbout(root: URL) {
     NSApp.activate()
+    let folder = root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
     NSApp.orderFrontStandardAboutPanel(options: [
         .credits: NSAttributedString(
-            string: "Wallpapers from ~/Documents/Backgrounds. macOS applies the wallpaper to the current Space on each display.",
+            string: "Wallpapers from \(folder). While rotating, Backgrounds sets the picture again when you switch Spaces or displays change.",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]),
     ])
 }

@@ -38,6 +38,9 @@ struct DiscoverView: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.line))
             Text(discover.url?.host ?? "").font(.system(size: 12)).foregroundStyle(Palette.muted)
                 .lineLimit(1).frame(minWidth: 120, alignment: .trailing)
+            Button { discover.openInBrowser() } label: { Image(systemName: "safari") }
+                .buttonStyle(IconButtonStyle()).disabled(discover.url == nil)
+                .help("Open this page in your browser").accessibilityLabel("Open in browser")
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.regularMaterial)
@@ -60,6 +63,7 @@ struct DiscoverView: View {
             bar(l, count: total) {
                 ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 140)
                 Text("Downloading \(min(done + 1, total)) of \(total)…").monospacedDigit().foregroundStyle(Palette.muted)
+                Button("Cancel") { discover.cancelInstall() }.buttonStyle(PanelButtonStyle())
             }
         case .installed(let l):
             bar(l) {
@@ -67,7 +71,10 @@ struct DiscoverView: View {
                 Button("Show") { discover.show(l) }.buttonStyle(PanelButtonStyle())
             }
         case .failed(let l, let msg):
-            bar(l) { Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: "#e5b567")) }
+            bar(l) {
+                Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: "#e5b567"))
+                if let l { Button("Try Again") { discover.retry(l) }.buttonStyle(PanelButtonStyle()) }
+            }
         }
     }
 

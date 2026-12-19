@@ -51,10 +51,10 @@ struct ThemeDetailView: View {
                         .help(fav ? "Remove from Favorites" : "Add to Favorites")
                         .accessibilityLabel(fav ? "Remove from Favorites" : "Add to Favorites")
                         Button { model.rotateOnly(t.key) } label: {
-                            Label("Rotate this theme", systemImage: "arrow.clockwise")
+                            Label("Rotate only this", systemImage: "arrow.clockwise")
                         }
                         .buttonStyle(PanelButtonStyle(primary: true))
-                        .help("Rotate only this theme, starting now")
+                        .help("Replace your rotation with just this theme, starting now")
                         Button { model.toggle(t.key) } label: {
                             Label(inRotation ? "Remove from rotation" : "Add to rotation",
                                   systemImage: inRotation ? "minus" : "plus")
@@ -105,7 +105,7 @@ struct ThemeDetailView: View {
                         WallTile(wallpaper: w, isCurrent: controller.current == w.relPath,
                                  included: !controller.isExcluded(w.relPath),
                                  onOpen: { model.viewer = ViewerState(themeKey: t.key, index: i) },
-                                 onSet: { controller.setSingle(w) },
+                                 onSet: { model.setSingle(w) },
                                  onInclude: { controller.setExcluded(w.relPath, !$0) },
                                  onReveal: { NSWorkspace.shared.activateFileViewerSelecting([w.url]) })
                     }

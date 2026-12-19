@@ -1,5 +1,6 @@
 import AppKit
 import BackgroundsCore
+import ServiceManagement
 import SwiftUI
 
 /// Small settings window (⌘,): library folder + rescan, and launch at login.
@@ -40,6 +41,19 @@ struct SettingsView: View {
             Section("General") {
                 Toggle("Launch at login", isOn: Binding(get: { controller.settings.launchAtLogin },
                                                         set: { model.setLaunchAtLogin($0) }))
+                if controller.settings.launchAtLogin && model.loginItemStatus == .requiresApproval {
+                    HStack(spacing: 8) {
+                        Label("macOS needs you to allow Backgrounds in Login Items.", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color(hex: "#e5b567"))
+                        Spacer()
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    .font(.callout)
+                } else if controller.settings.launchAtLogin && model.loginItemStatus != .enabled {
+                    Label("macOS hasn't turned on the login item. Try switching this off and on again.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(Color(hex: "#e5b567"))
+                }
                 Text("Keeps rotation running after you restart your Mac. Backgrounds lives in the menu bar when its window is closed.")
                     .font(.callout).foregroundStyle(.secondary)
             }

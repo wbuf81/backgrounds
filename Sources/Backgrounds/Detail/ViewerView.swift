@@ -54,7 +54,7 @@ struct ViewerView: View {
             Text(verbatim: "\(t.name) · \(w.pixelWidth) × \(w.pixelHeight) · \(i + 1) / \(t.wallpapers.count)\(controller.isExcluded(w.relPath) ? " · skipped in rotation" : "")")
                 .font(.system(size: 12.5)).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer()
-            Button(controller.current == w.relPath ? "On your desktop" : "Set as wallpaper") { controller.setSingle(w) }
+            Button(controller.current == w.relPath ? "On your desktop" : "Set as wallpaper") { model.setSingle(w) }
                 .buttonStyle(PanelButtonStyle(primary: true))
             let skipped = controller.isExcluded(w.relPath)
             Button { controller.setExcluded(w.relPath, !skipped) } label: {

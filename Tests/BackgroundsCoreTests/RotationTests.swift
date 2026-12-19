@@ -72,7 +72,7 @@ struct SplitMix64: RandomNumberGenerator {
 @Test func intervalLabels() {
     #expect(RotationInterval.min30.label == "Every 30 minutes")
     #expect(RotationInterval.allCases.map(\.label) ==
-            ["Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Every hour", "Every day", "On login / wake"])
+            ["Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Every hour", "Every day", "On login and wake"])
     #expect(RotationInterval.loginWake.nextChange(after: Date()) == nil)
 }
 

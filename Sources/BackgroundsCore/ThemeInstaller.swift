@@ -107,8 +107,15 @@ public actor ThemeInstaller {
 
         var saved = 0
         for (i, path) in remote.imagePaths.enumerated() {
+            try Task.checkCancellation()
             progress?(i, remote.imagePaths.count)
-            guard let data = try? await fetch(rawURL(remote.listing.repo, path)), Self.isImage(data) else { continue }
+            // A missing or non-image file is skipped; a failed download stops the whole install,
+            // so a theme is never added with pictures silently missing.
+            let data: Data
+            do { data = try await fetch(rawURL(remote.listing.repo, path)) }
+            catch InstallError.notFound { continue }
+            catch { try Task.checkCancellation(); throw error }
+            guard Self.isImage(data) else { continue }
             var name = (path as NSString).lastPathComponent
             if fm.fileExists(atPath: staging.appendingPathComponent(name).path) {
                 name = path.split(separator: "/").dropFirst().joined(separator: "-")
@@ -118,6 +125,7 @@ public actor ThemeInstaller {
         }
         progress?(remote.imagePaths.count, remote.imagePaths.count)
         guard saved > 0 else { throw InstallError.noWallpapers }
+        try Task.checkCancellation()
 
         let dest = folder(for: remote.listing)
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)

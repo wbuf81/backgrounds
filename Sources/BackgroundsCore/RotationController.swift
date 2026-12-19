@@ -35,6 +35,30 @@ import Foundation
 
     public var pool: [String] { RotationEngine.pool(themes: themes, selected: settings.selected, excluded: settings.excluded) }
     public var canStart: Bool { !pool.isEmpty }
+
+
+    /// Why there's nothing to rotate, so the UI can say what to do about it.
+    public enum PoolProblem: Equatable, Sendable { case nothingSelected, allSkipped }
+    public var poolProblem: PoolProblem? {
+        guard pool.isEmpty else { return nil }
+        return themes.contains { settings.selected.contains($0.key) } ? .allSkipped : .nothingSelected
+    }
+
+    /// Sets the current picture again (macOS only sets the wallpaper on the Space that was active).
+    /// Called when the Space or the displays change. Only while rotating, so a paused desktop is left alone.
+    public func reapplyCurrent() {
+        guard settings.running, let cur = state.current else { return }
+        let url = root.appendingPathComponent(cur)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        _ = apply(url)
+    }
+
+    /// Drops a theme that left the library from the selection and its skipped wallpapers.
+    public func forget(themeKey key: String) {
+        settings.selected.remove(key)
+        settings.excluded = settings.excluded.filter { !$0.hasPrefix(key + "/") }
+        poolChanged()
+    }
     public var nextChange: Date? { settings.running ? state.nextChange : nil }
     /// The next few planned wallpapers (relPaths).
     public var upNext: [String] { state.queue }

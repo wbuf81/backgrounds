@@ -11,7 +11,9 @@ struct SystemWallpaper: WallpaperSetting {
         ]
         // Try every screen even if one fails, so displays don't end up out of step; report the first error.
         var firstError: Error?
-        for screen in NSScreen.screens {
+        let want = url.standardizedFileURL.path
+        // Skip screens already showing it, so re-applying on every Space switch is cheap.
+        for screen in NSScreen.screens where NSWorkspace.shared.desktopImageURL(for: screen)?.standardizedFileURL.path != want {
             do { try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: options) }
             catch { firstError = firstError ?? error }
         }

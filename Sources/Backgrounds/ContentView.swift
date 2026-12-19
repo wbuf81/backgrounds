@@ -30,6 +30,14 @@ struct ContentView: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { RotationBar(model: model, controller: controller) }
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                ToastView(toast: t, dismiss: model.dismissToast)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.toast)
         .overlay {
             if let v = model.viewer {
                 ViewerView(model: model, controller: controller, state: v).transition(.opacity)
@@ -66,7 +74,8 @@ struct ContentView: View {
             }
             if e.keyCode == 53 { // Esc
                 if typing && searchFocused { model.query = ""; searchFocused = false; return nil }
-                if model.goBack() { return nil }
+                // In Discover, Esc is left to the page (it doesn't navigate back).
+                if model.screen == .library && model.goBack() { return nil }
             }
             // ⌘[ goes back, like Finder and Safari.
             if e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers == "[" && model.goBack() { return nil }
@@ -77,5 +86,30 @@ struct ContentView: View {
             let isBack = (e.type == .otherMouseDown && e.buttonNumber == 3) || (e.type == .swipe && e.deltaX > 0)
             return isBack && model.goBack() ? nil : e
         }
+    }
+}
+
+/// The notice pill: message, optional action, close.
+struct ToastView: View {
+    let toast: Toast
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(toast.message).foregroundStyle(Palette.text)
+            if let title = toast.actionTitle, let action = toast.action {
+                Button(title) { action(); dismiss() }
+                    .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color(hex: "#8fc1ff"))
+            }
+            Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                .buttonStyle(.plain).foregroundStyle(Palette.muted).accessibilityLabel("Dismiss")
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(Palette.panel.opacity(0.9), in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.line2))
+        .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
+        .accessibilityElement(children: .contain)
     }
 }

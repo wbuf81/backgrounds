@@ -24,6 +24,7 @@ import WebKit
     private weak var app: AppModel?
     private var observers: [NSKeyValueObservation] = []
     private var checkTask: Task<Void, Never>?
+    private var installTask: Task<Void, Never>?
     private let http = URLSessionHTTPClient()
 
     init(app: AppModel) {
@@ -74,10 +75,16 @@ import WebKit
     private func urlChanged() {
         url = webView.url
         guard let u = webView.url else { return }
+        // While a theme downloads, the bar keeps showing its progress; the page is checked when it finishes.
+        if case .installing = state { return }
+        checkTask?.cancel()
+        // Never leave the previous theme's "Add" button up while a different page loads.
+        state = .idle
         if Marketplace.themeSlug(u) != nil {
-            checkTask?.cancel()
             checkTask = Task { [http] in
-                guard let (data, _) = try? await http.get(u), !Task.isCancelled else { return }
+                let data = try? await http.get(u).0
+                guard !Task.isCancelled else { return }
+                guard let data else { self.state = .failed(nil, "Couldn't load this theme page"); return }
                 if let listing = Marketplace.listing(fromHTML: String(decoding: data, as: UTF8.self), page: u) {
                     self.check(listing)
                 } else {
@@ -86,13 +93,17 @@ import WebKit
             }
         } else if let repo = GitHubRepo.parse(u.absoluteString), u.host?.contains("github.com") == true {
             check(ThemeListing(repo: repo))
-        } else if case .installing = state {
-            // keep showing progress while browsing elsewhere
-        } else {
-            checkTask?.cancel()
-            state = .idle
         }
     }
+
+    /// Try a failed check or download again.
+    func retry(_ listing: ThemeListing) { check(listing) }
+
+    /// Stops a download; nothing is added.
+    func cancelInstall() { installTask?.cancel() }
+
+    /// Opens the current page in the default browser.
+    func openInBrowser() { if let u = webView.url { NSWorkspace.shared.open(u) } }
 
     private func check(_ listing: ThemeListing) {
         guard let app else { return }
@@ -112,8 +123,9 @@ import WebKit
     func add() {
         guard case .ready(let remote) = state, let app else { return }
         let listing = remote.listing
+        checkTask?.cancel()
         state = .installing(listing, done: 0, total: remote.imagePaths.count)
-        Task {
+        installTask = Task {
             do {
                 try await app.installer.install(remote) { done, total in
                     Task { @MainActor in
@@ -122,9 +134,13 @@ import WebKit
                 }
                 state = .installed(listing)
                 app.rescan()
+            } catch is CancellationError {
+                state = .idle
+                urlChanged()
             } catch {
                 state = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription)
             }
+            installTask = nil
         }
     }
 

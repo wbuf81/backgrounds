@@ -5,6 +5,15 @@ import SwiftUI
 
 enum Screen: String, CaseIterable { case library, discover }
 
+/// A short notice at the bottom of the window, optionally with one action (Undo, Resume).
+struct Toast: Identifiable, Equatable {
+    let id = UUID()
+    let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+}
+
 @MainActor final class AppModel: ObservableObject {
     static let defaultRoot = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Backgrounds")
     static let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -31,6 +40,7 @@ enum Screen: String, CaseIterable { case library, discover }
     @Published var path: [String] = []
     @Published var viewer: ViewerState?
     @Published var screen: Screen = .library
+    @Published private(set) var toast: Toast?
     /// Downloads marketplace themes into the library folder.
     private(set) lazy var installer = ThemeInstaller(root: root)
     /// Created the first time Discover opens (it owns a web view).
@@ -88,7 +98,7 @@ enum Screen: String, CaseIterable { case library, discover }
             NSAlert(error: error).runModal()
             return
         }
-        controller.setSelected(controller.settings.selected.subtracting([theme.key]))
+        controller.forget(themeKey: theme.key)
         favorites.remove(theme.key)
         if path.last == theme.key { path.removeAll() }
         rescan()
@@ -177,6 +187,9 @@ enum Screen: String, CaseIterable { case library, discover }
         }
     }
 
+    /// What macOS actually says about the login item (it can need approval in System Settings).
+    var loginItemStatus: SMAppService.Status { SMAppService.mainApp.status }
+
     func setLaunchAtLogin(_ on: Bool) {
         controller.setLaunchAtLogin(on)
         applyLaunchAtLogin()
@@ -196,11 +209,38 @@ enum Screen: String, CaseIterable { case library, discover }
         NSLog("Backgrounds: launch at login status \(SMAppService.mainApp.status.rawValue)")
     }
 
-    /// Rotate just this theme, starting now.
+    /// Rotate just this theme, starting now. Replacing a bigger selection can be undone.
     func rotateOnly(_ key: String) {
+        let before = controller.settings.selected
+        let wasRunning = controller.settings.running
         controller.setSelected([key])
         controller.start()
+        guard !before.subtracting([key]).isEmpty else { return }
+        let name = themes.first { $0.key == key }?.name ?? "this theme"
+        show(Toast(message: "Now rotating only \(name)", actionTitle: "Undo") { [weak self] in
+            guard let self else { return }
+            self.controller.setSelected(before)
+            if !wasRunning { self.controller.pause() }
+        })
     }
+
+    /// Puts one wallpaper on the desktop. That pauses rotation, so say so and offer to resume.
+    func setSingle(_ w: Wallpaper) {
+        let wasRunning = controller.settings.running
+        controller.setSingle(w)
+        guard wasRunning, controller.lastError == nil else { return }
+        show(Toast(message: "Rotation paused", actionTitle: "Resume") { [weak self] in self?.controller.start() })
+    }
+
+    func show(_ t: Toast) {
+        toast = t
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(7))
+            if self?.toast?.id == t.id { self?.toast = nil }
+        }
+    }
+
+    func dismissToast() { toast = nil }
 
     /// Keyboard handling for the full-screen viewer. Returns true if consumed.
     func handleViewerKey(_ e: NSEvent) -> Bool {

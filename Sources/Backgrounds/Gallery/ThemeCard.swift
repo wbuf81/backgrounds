@@ -61,13 +61,13 @@ struct ThemeCard: View {
         .contextMenu { ThemeActions(theme: theme, selected: selected, onToggle: onToggle, onRotate: onRotate) }
         .overlay(alignment: .topTrailing) {
             Button(action: onRotate) {
-                Label("Rotate", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .medium))
+                Label("Rotate only this", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(GlassButtonStyle())
             .padding(10)
             .opacity(showControls ? 1 : 0)
             .offset(y: showControls || reduceMotion ? 0 : -4)
-            .help("Rotate just this theme")
+            .help("Replace your rotation with just this theme")
             .accessibilityLabel("Rotate only \(theme.name)")
         }
         .shadow(color: .black.opacity(hovering ? 0.9 : 0), radius: 22, y: 22)
@@ -109,7 +109,7 @@ struct ThemeCard: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .opacity(selected || showControls ? 1 : 0.0)
+        .opacity(selected || showControls ? 1 : 0.55)
         .help(selected ? "Remove from rotation" : "Add to rotation")
         .accessibilityLabel(selected ? "Remove \(theme.name) from rotation" : "Add \(theme.name) to rotation")
     }

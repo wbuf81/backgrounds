@@ -14,7 +14,7 @@ struct ThemeActions: View {
                systemImage: model.isFavorite(theme.key) ? "heart.slash" : "heart") { model.toggleFavorite(theme.key) }
         Button(selected ? "Remove from Rotation" : "Add to Rotation",
                systemImage: selected ? "minus.circle" : "plus.circle", action: onToggle)
-        Button("Rotate Only This Theme", systemImage: "arrow.clockwise", action: onRotate)
+        Button("Rotate Only This", systemImage: "arrow.clockwise", action: onRotate)
         Divider()
         Button("Show in Finder", systemImage: "folder") { model.showInFinder(theme) }
         if let repo = theme.repo {

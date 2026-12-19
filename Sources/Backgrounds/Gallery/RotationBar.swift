@@ -61,6 +61,13 @@ struct RotationBar: View {
 
             Spacer(minLength: 12)
 
+            if let err = controller.lastError {
+                Label("Couldn't set wallpaper", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12)).foregroundStyle(Color(hex: "#e5b567"))
+                    .help(err)
+                    .accessibilityLabel("Couldn't set the wallpaper: \(err)")
+            }
+
             nowShowing
         }
         .padding(.horizontal, 24).padding(.vertical, 12)
@@ -80,8 +87,16 @@ struct RotationBar: View {
                 }
             }
         } else {
-            Text(controller.canStart ? "Press Start to begin" : "Tick themes to build a rotation")
+            Text(emptyText)
                 .font(.system(size: 12)).foregroundStyle(Palette.muted)
+        }
+    }
+
+    private var emptyText: String {
+        switch controller.poolProblem {
+        case .nothingSelected: "Select themes to build a rotation"
+        case .allSkipped: "Every wallpaper in your selected themes is skipped"
+        case nil: "Press Start to begin"
         }
     }
 
@@ -90,13 +105,13 @@ struct RotationBar: View {
         if let next = controller.nextChange {
             return "\(t.name) · next at \(next.formatted(date: .omitted, time: .shortened))"
         }
-        return "\(t.name) · changes on login / wake"
+        return "\(t.name) · changes on login and wake"
     }
 
     private func selectionList(_ themes: [Theme]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if themes.isEmpty {
-                Text("Tick the circle on any theme to add it.").foregroundStyle(Palette.muted)
+                Text("Click the circle on any theme to add it.").foregroundStyle(Palette.muted)
             } else {
                 ForEach(themes) { t in
                     HStack {

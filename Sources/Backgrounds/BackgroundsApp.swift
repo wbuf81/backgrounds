@@ -23,7 +23,14 @@ import SwiftUI
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
                                                name: NSWindow.willCloseNotification, object: nil)
+        // macOS only sets the wallpaper on the Space that was showing, so set it again on new Spaces and displays.
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reapply),
+                                                          name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reapply),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
+
+    @objc func reapply() { model.controller.reapplyCurrent() }
 
     @objc func didWake() {
         model.rescan()
@@ -62,7 +69,7 @@ struct BackgroundsApp: App {
         .defaultSize(width: 1320, height: 900)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
-            CommandGroup(replacing: .appInfo) { Button("About Backgrounds") { showAbout() } }
+            CommandGroup(replacing: .appInfo) { Button("About Backgrounds") { showAbout(root: model.root) } }
             CommandGroup(after: .toolbar) {
                 Button("Rescan Library") { model.rescan() }.keyboardShortcut("r")
             }

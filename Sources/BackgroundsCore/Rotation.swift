@@ -16,7 +16,7 @@ public enum RotationInterval: Int, Codable, Sendable, CaseIterable {
         case .min30: "Every 30 minutes"
         case .hour1: "Every hour"
         case .day1: "Every day"
-        case .loginWake: "On login / wake"
+        case .loginWake: "On login and wake"
         }
     }
 
