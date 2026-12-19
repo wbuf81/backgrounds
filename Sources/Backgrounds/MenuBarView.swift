@@ -23,6 +23,7 @@ struct MenuBarView: View {
             progress.padding(.top, 10)
             transport.padding(.top, 12)
             upNext.padding(.top, 16)
+            if let u = model.visibleUpdate { updateRow(u).padding(.top, 14) }
             openButton.padding(.top, 16)
             footer.padding(.top, 12)
         }
@@ -208,6 +209,23 @@ struct MenuBarView: View {
                 }
             }
         }
+    }
+
+    private func updateRow(_ u: AvailableUpdate) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(Color(hex: "#8fd19e")).frame(width: 7, height: 7)
+            Text("Version \(u.version) is available").foregroundStyle(.white)
+            Spacer()
+            Button("Download") { dismiss(); model.openUpdate(download: true) }
+                .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color(hex: "#8fd19e"))
+            Button { model.skipUpdate() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6))
+                .help("Skip this version").accessibilityLabel("Skip this version")
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12)))
     }
 
     // MARK: - Open + footer

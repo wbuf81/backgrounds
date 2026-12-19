@@ -8,6 +8,7 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var controller: RotationController
     @AppStorage(AppModel.showRepoInfoKey) private var showRepoInfo = true
+    @AppStorage(AppModel.autoCheckUpdatesKey) private var autoCheckUpdates = true
 
     var body: some View {
         Form {
@@ -55,6 +56,29 @@ struct SettingsView: View {
                         .font(.callout).foregroundStyle(Color(hex: "#e5b567"))
                 }
                 Text("Keeps rotation running after you restart your Mac. Backgrounds lives in the menu bar when its window is closed.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Updates") {
+                LabeledContent("Version") {
+                    HStack(spacing: 8) {
+                        Text(model.appVersion).monospacedDigit()
+                        if model.checkingForUpdates { ProgressView().controlSize(.small) }
+                        Button("Check Now") { model.checkForUpdates(manual: true) }.disabled(model.checkingForUpdates)
+                    }
+                }
+                if let u = model.update {
+                    HStack(spacing: 8) {
+                        Label("Version \(u.version) is available", systemImage: "arrow.down.circle.fill")
+                            .foregroundStyle(Color(hex: "#8fd19e"))
+                        Spacer()
+                        Button("What's New") { model.openUpdate(download: false) }
+                        Button("Download") { model.openUpdate(download: true) }.keyboardShortcut(.defaultAction)
+                    }
+                } else if let s = model.updateStatus {
+                    Text(s).font(.callout).foregroundStyle(.secondary)
+                }
+                Toggle("Check for updates automatically", isOn: $autoCheckUpdates)
+                Text("Once a day, Backgrounds asks GitHub for its latest release. Nothing about you or your library is sent. To update, download the new version and drag it into Applications, replacing the old one.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Theme pages") {

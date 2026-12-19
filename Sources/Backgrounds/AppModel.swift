@@ -41,6 +41,23 @@ struct Toast: Identifiable, Equatable {
     @Published var viewer: ViewerState?
     @Published var screen: Screen = .library
     @Published private(set) var toast: Toast?
+
+    // MARK: Updates
+    static let autoCheckUpdatesKey = "updates.autoCheck"
+    private static let lastUpdateCheckKey = "updates.lastCheck"
+    private static let skippedUpdateKey = "updates.skipped"
+    /// A newer release on GitHub, if the last check found one.
+    @Published private(set) var update: AvailableUpdate?
+    @Published private(set) var checkingForUpdates = false
+    /// One line for Settings: up to date / couldn't check.
+    @Published private(set) var updateStatus: String?
+    private let updates = UpdateChecker()
+    var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    /// The update, unless the user chose to skip that version.
+    var visibleUpdate: AvailableUpdate? {
+        guard let u = update, u.version != UserDefaults.standard.string(forKey: Self.skippedUpdateKey) else { return nil }
+        return u
+    }
     /// Downloads marketplace themes into the library folder.
     private(set) lazy var installer = ThemeInstaller(root: root)
     /// Created the first time Discover opens (it owns a web view).
@@ -207,6 +224,43 @@ struct Toast: Identifiable, Equatable {
             NSLog("Backgrounds: launch at login change failed: \(error)")
         }
         NSLog("Backgrounds: launch at login status \(SMAppService.mainApp.status.rawValue)")
+    }
+
+    /// Asks GitHub for the latest release. Automatic checks run at most once a day and only if turned on in Settings.
+    func checkForUpdates(manual: Bool = false) {
+        let d = UserDefaults.standard
+        if !manual {
+            guard d.object(forKey: Self.autoCheckUpdatesKey) as? Bool ?? true else { return }
+            if let last = d.object(forKey: Self.lastUpdateCheckKey) as? Date, Date().timeIntervalSince(last) < 86400 { return }
+        }
+        guard !checkingForUpdates else { return }
+        checkingForUpdates = true
+        let current = appVersion, checker = updates
+        Task {
+            do {
+                let found = try await checker.newer(than: current)
+                update = found
+                updateStatus = found == nil
+                    ? "Backgrounds is up to date (checked \(Date().formatted(date: .omitted, time: .shortened)))" : nil
+                d.set(Date(), forKey: Self.lastUpdateCheckKey)
+            } catch {
+                updateStatus = "Couldn't check for updates: \((error as? InstallError)?.message ?? error.localizedDescription)"
+            }
+            checkingForUpdates = false
+            if manual, let u = update { d.removeObject(forKey: Self.skippedUpdateKey); update = u }
+        }
+    }
+
+    /// Hides the notice for this version (a later one shows again).
+    func skipUpdate() {
+        guard let u = update else { return }
+        UserDefaults.standard.set(u.version, forKey: Self.skippedUpdateKey)
+        objectWillChange.send()
+    }
+
+    func openUpdate(download: Bool) {
+        guard let u = update else { return }
+        NSWorkspace.shared.open(download ? (u.download ?? u.page) : u.page)
     }
 
     /// Rotate just this theme, starting now. Replacing a bigger selection can be undone.

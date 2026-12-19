@@ -79,6 +79,7 @@ struct HeaderControls: View {
                 sortMenu
                 filterMenu
             }
+            if let u = model.visibleUpdate { updateMenu(u) }
             Button { model.rescan() } label: {
                 Image(systemName: "arrow.clockwise")
                     .rotationEffect(.degrees(model.scanning && !reduceMotion ? 360 : 0))
@@ -94,6 +95,23 @@ struct HeaderControls: View {
                 .help("Settings (⌘,)")
         }
         .fixedSize()
+    }
+
+    private func updateMenu(_ u: AvailableUpdate) -> some View {
+        Menu {
+            Button("Download Version \(u.version)", systemImage: "arrow.down.circle") { model.openUpdate(download: true) }
+            Button("What's New", systemImage: "doc.text") { model.openUpdate(download: false) }
+            Divider()
+            Button("Skip This Version") { model.skipUpdate() }
+        } label: {
+            HStack(spacing: 6) {
+                Circle().fill(Color(hex: "#8fd19e")).frame(width: 7, height: 7)
+                Text("Update \(u.version)")
+            }
+        }
+        .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Backgrounds \(u.version) is available")
+        .help("A new version of Backgrounds is available")
     }
 
     private var sortMenu: some View {

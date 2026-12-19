@@ -85,13 +85,32 @@ It starts at login, so your desktop keeps changing after a restart.
 
 ## Install
 
-You need **macOS 26** or later and **Xcode 26** (Swift 6.2).
+You need **macOS 26** or later. It runs on Apple silicon and Intel Macs.
+
+### Download
+
+1. Get **Backgrounds-x.y.zip** from the [latest release](https://github.com/wbuf81/backgrounds/releases/latest).
+2. Unzip it and drag **Backgrounds** into **Applications**.
+3. Open it. The app isn't notarized by Apple, so macOS blocks the first launch: go to **System Settings → Privacy &
+   Security** and click **Open Anyway**. (Or run `xattr -dr com.apple.quarantine /Applications/Backgrounds.app`.)
+
+### Build from source
+
+With **Xcode 26** (Swift 6.2):
 
 ```sh
 git clone https://github.com/wbuf81/backgrounds.git
 cd backgrounds
 scripts/build.sh        # builds a release, installs /Applications/Backgrounds.app and opens it
 ```
+
+### Updates
+
+Backgrounds checks GitHub for a new release once a day. When there is one, an **Update** button appears in the toolbar
+and in the menu bar panel. Download the new zip and drag the app into Applications, replacing the old one. Your library,
+rotation and settings are kept. You can check by hand, or turn the daily check off, in **Settings → Updates**.
+
+If you built from source, `git pull` and run `scripts/build.sh` again.
 
 On first launch macOS asks whether Backgrounds may read your Documents folder. That's where your library lives by
 default.
@@ -108,6 +127,25 @@ remembers the app's Documents permission across rebuilds:
 security find-identity -v -p codesigning           # find your certificate's SHA-1
 echo 'SIGN_IDENTITY=<sha1>' > scripts/signing.local # git-ignored
 ```
+</details>
+
+<details>
+<summary><b>Publishing a release (maintainers)</b></summary>
+
+<br>
+
+```sh
+scripts/release.sh 1.2
+```
+
+From a clean, pushed `main`, this:
+- bumps the version in `Resources/Info.plist`
+- runs the tests
+- builds a universal, ad-hoc-signed app and zips it
+- commits and tags `v1.2`, then pushes
+- creates the GitHub release with the zip and install notes
+
+Apps that are already installed find out about it on their next daily check.
 </details>
 
 ## Your wallpaper library
@@ -181,13 +219,15 @@ Backgrounds works with VoiceOver and respects Reduce Motion.
 
 ### Privacy and network
 
-Backgrounds goes online in two places, and nowhere else:
+Backgrounds goes online in three places, and nowhere else:
 
 - **Discover** loads themes.omarchy.org, makes one unauthenticated GitHub API call per theme you open (GitHub allows 60
   an hour), and downloads wallpapers from raw.githubusercontent.com. Every download is checked to be a real image before
   it's kept.
 - **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
   so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
+- **Update check**: once a day, one request for this repo's latest release. Nothing about you or your library is sent.
+  Turn it off in **Settings → Updates**.
 
  Settings stay in the app's preferences, and thumbnails are cached in
 `~/Library/Caches/io.github.wbuf81.Backgrounds`.

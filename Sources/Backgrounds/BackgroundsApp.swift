@@ -15,6 +15,11 @@ import SwiftUI
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.rescan()   // also runs the first handleLaunchOrWake once the library is loaded
+        model.checkForUpdates()
+        // The app can sit in the menu bar for weeks; look again now and then (still at most once a day).
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [model] _ in
+            MainActor.assumeIsolated { model.checkForUpdates() }
+        }
         if launchedAsLoginItem {
             NSApp.setActivationPolicy(.accessory)
             DispatchQueue.main.async { NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("main") == true }.forEach { $0.close() } }
@@ -35,6 +40,7 @@ import SwiftUI
     @objc func didWake() {
         model.rescan()
         model.controller.handleLaunchOrWake()
+        model.checkForUpdates()
     }
 
     @objc func windowWillClose(_ note: Notification) {
@@ -63,6 +69,7 @@ struct BackgroundsApp: App {
                 .onAppear { NSApp.setActivationPolicy(.regular) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     model.rescanIfChanged()
+                    model.checkForUpdates()
                 }
                 .preferredColorScheme(.dark)
         }
