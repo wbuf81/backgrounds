@@ -62,11 +62,13 @@ public actor ThemeInstaller {
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp"]
     public nonisolated let root: URL
     private let http: HTTPClient
+    private let trasher: Trasher
     private var cache: [GitHubRepo: RemoteTheme] = [:]
 
-    public init(root: URL, http: HTTPClient = URLSessionHTTPClient()) {
+    public init(root: URL, http: HTTPClient = URLSessionHTTPClient(), trasher: Trasher = FinderTrasher()) {
         self.root = root
         self.http = http
+        self.trasher = trasher
     }
 
     /// The theme's folder: the one themes.json already records for this repo (any name), else `<owner>/<Theme Name>`.
@@ -240,7 +242,12 @@ public actor ThemeInstaller {
         // The library may have changed while downloading: check again, then move in and record with no `await`.
         try checkDestination(dest, source: source, slug: slug)
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        // An old folder holding anything (a re-add over its own recorded pictures, or hidden files) goes to the
+        // Trash, so an edit or a note kept there can be got back. Only a folder with nothing but .DS_Store is removed.
+        if fm.fileExists(atPath: dest.path) {
+            let kept = try fm.contentsOfDirectory(atPath: dest.path).filter { $0 != ".DS_Store" }
+            if kept.isEmpty { try fm.removeItem(at: dest) } else { try trasher.trash(dest) }
+        }
         try fm.moveItem(at: staging, to: dest)
         try ThemesFile.upsert(root: root, source: source, folder: dest.lastPathComponent, meta: meta(colors, records))
         return dest

@@ -425,3 +425,28 @@ private func contents(_ dir: URL) -> [String: Data] {
     }
     #expect(try Data(contentsOf: json) == Data("{ nope".utf8))
 }
+
+@Test func reAddSendsAnOldFolderWithContentsToTheTrash() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("mine".utf8).write(to: dir.appendingPathComponent(".notes.md"))
+    let trasher = FakeTrasher()
+    try await ThemeInstaller(root: root, http: f, trasher: trasher).install(t)
+    #expect(trasher.trashed.map(\.lastPathComponent) == ["Last Horizon"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { !$0.hasPrefix(".") }.count == 4)
+}
+
+@Test func reAddRemovesAFolderHoldingOnlyDSStore() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data().write(to: dir.appendingPathComponent(".DS_Store"))
+    let trasher = FakeTrasher()
+    try await ThemeInstaller(root: root, http: f, trasher: trasher).install(t)
+    #expect(trasher.trashed.isEmpty)
+}

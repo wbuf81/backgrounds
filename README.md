@@ -41,7 +41,7 @@ Open **Discover** for a grid of every theme on [themes.omarchy.org](https://them
 Each tile shows a preview, the theme's name, author, wallpaper count, ★ stars and colors. Click one to open its page:
 the wallpapers, the author's description, tags, palette and license. Click **Add to Backgrounds** and the app downloads
 its wallpapers, colors and GitHub link straight into your library. It shows up in the gallery right away. Themes you
-already have are marked **In library**, and adding never replaces a folder that's already in your library. Wallpapers on a theme page load by themselves unless the theme is large, in which
+already have are marked **In library**, and adding never replaces a folder you put there yourself; if it has to replace its own earlier copy, the old one goes to the Trash. Wallpapers on a theme page load by themselves unless the theme is large, in which
 case a **Load wallpapers** button shows the size first. Click one to see it full screen.
 
 Search with **Search name, artist, tag or color**. You can search by color two ways: type a hex color

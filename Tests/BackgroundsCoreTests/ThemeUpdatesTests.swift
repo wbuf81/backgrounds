@@ -979,7 +979,7 @@ struct ThemeUpdatesTests {
 // MARK: - Update helpers
 
 /// Records what it was asked to trash and moves it into a temp folder; never touches the real Trash.
-private final class FakeTrasher: Trasher, @unchecked Sendable {
+final class FakeTrasher: Trasher, @unchecked Sendable {
     struct Failure: Error {}
     var trashed: [URL] = []
     /// File names whose trashing fails.
