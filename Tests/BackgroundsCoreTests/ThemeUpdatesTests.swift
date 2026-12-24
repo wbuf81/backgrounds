@@ -518,20 +518,129 @@ struct ThemeUpdatesTests {
         #expect(trasher.trashed.isEmpty)
     }
 
-    @Test func failedTrashPutsMovedFilesBack() async throws {
+    @Test func failedTrashAfterCommitIsNotFatal() async throws {
+        let s = try await installLH()
+        let gone: Set<String> = ["backgrounds/BG3.jpg", "backgrounds/BG4.png"]
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths.filter { !gone.contains($0) } + ["backgrounds/BG5.png"])
+        serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
+        let trasher = FakeTrasher()
+        trasher.failing = ["BG4.png"]
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(added: ["backgrounds/BG5.png"], removed: ["backgrounds/BG3.jpg", "backgrounds/BG4.png"]),
+                   theme: try scanned(s.root), entry: entry)
+        #expect(summary == UpdateSummary(added: 1, changed: 0, removed: 1))
+        #expect(trasher.trashed.map(\.lastPathComponent) == ["BG3.jpg"])
+        #expect(try names(s.dir) == ["BG1.jpeg", "BG2.png", "BG4.png", "BG5.png"])
+        let m = try meta(s.root)
+        #expect(m.commit == newCommit)
+        #expect(m.files?.map(\.path) == ["backgrounds/BG1.jpeg", "backgrounds/BG2.png", "backgrounds/BG5.png"])
+    }
+
+    @Test func failedRecordWritePutsEverythingBack() async throws {
         let s = try await installLH()
         let entry = bumped(s.old, paths: s.old.wallpaperPaths.filter { $0 != "backgrounds/BG3.jpg" } + ["backgrounds/BG5.png"])
         serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
         serve(s.fake, entry, "backgrounds/BG2.png", imageData(gray: 0.9))
+        let json = s.root.appendingPathComponent("themes.json")
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: json.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: json.path) }
         let before = try snapshot(s.root)
         let trasher = FakeTrasher()
-        trasher.fails = true
-        await #expect(throws: FakeTrasher.Failure.self) {
+        await #expect(throws: (any Error).self) {
             _ = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
                 .apply(UpdateDiff(added: ["backgrounds/BG5.png"], changed: ["backgrounds/BG2.png"],
                                   removed: ["backgrounds/BG3.jpg"]), theme: try scanned(s.root), entry: entry)
         }
         #expect(try snapshot(s.root) == before)
+        #expect(trasher.trashed.isEmpty)
+    }
+
+    @Test func badRecordedLocalNamesAreNeverTrashedOrReplaced() async throws {
+        for bad in ["", ".", "..", "../x.jpg", "sub/BG1.jpeg", "a:b.jpg"] {
+            let s = try await installLH()
+            let outside = s.root.appendingPathComponent("HANCORE-linux/x.jpg")
+            writeImage(outside, gray: 0.4, type: .jpeg)
+            // BG3 is removed upstream and BG2 changes; both records point somewhere unsafe.
+            try ThemesFile.update(root: s.root, source: "HANCORE-linux", folder: "Last Horizon") { m in
+                m.files = m.files?.map { f in
+                    var f = f
+                    if f.path == "backgrounds/BG3.jpg" || f.path == "backgrounds/BG2.png" { f.local = bad }
+                    return f
+                }
+            }
+            let entry = bumped(s.old, paths: s.old.wallpaperPaths.filter { $0 != "backgrounds/BG3.jpg" })
+            let bytes = imageData(gray: 0.95)
+            serve(s.fake, entry, "backgrounds/BG2.png", bytes)
+            let dirBefore = try snapshot(s.dir)
+            let outsideBytes = try Data(contentsOf: outside)
+            let trasher = FakeTrasher()
+            let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+                .apply(UpdateDiff(changed: ["backgrounds/BG2.png"], removed: ["backgrounds/BG3.jpg"]),
+                       theme: try scanned(s.root), entry: entry)
+            #expect(trasher.trashed.isEmpty, "local \(bad)")
+            #expect(summary == UpdateSummary(added: 1, changed: 0, removed: 0), "local \(bad)")
+            #expect(try Data(contentsOf: outside) == outsideBytes, "local \(bad)")
+            // Every file that was there is still there, unchanged; the new BG2 lands under a free name.
+            var after = try snapshot(s.dir)
+            #expect(after.entries.removeValue(forKey: "BG2-2.png") == .some(bytes), "local \(bad)")
+            after.dates.removeValue(forKey: "BG2-2.png")
+            #expect(after == dirBefore, "local \(bad)")
+            let files = try #require(try meta(s.root).files)
+            #expect(files.first { $0.path == "backgrounds/BG2.png" }?.local == "BG2-2.png", "local \(bad)")
+            #expect(!files.contains { $0.path == "backgrounds/BG3.jpg" }, "local \(bad)")
+        }
+    }
+
+    @Test func caseVariantOfADeletedFileIsNotReplaced() async throws {
+        let s = try await installLH()
+        try FileManager.default.removeItem(at: s.dir.appendingPathComponent("BG2.png"))
+        let users = s.dir.appendingPathComponent("bg2.png")
+        writeImage(users, gray: 0.3)
+        let usersBytes = try Data(contentsOf: users)
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths)
+        let bytes = imageData(gray: 0.95)
+        serve(s.fake, entry, "backgrounds/BG2.png", bytes)
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: FakeTrasher())
+            .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
+        #expect(summary == UpdateSummary(added: 1, changed: 0, removed: 0))
+        #expect(try names(s.dir) == ["BG1.jpeg", "BG2-2.png", "BG3.jpg", "BG4.png", "bg2.png"])
+        #expect(try Data(contentsOf: users) == usersBytes)
+        #expect(try Data(contentsOf: s.dir.appendingPathComponent("BG2-2.png")) == bytes)
+        #expect(try meta(s.root).files?.first { $0.path == "backgrounds/BG2.png" }?.local == "BG2-2.png")
+    }
+
+    @Test func caseVariantOfADeletedFileIsNotTrashed() async throws {
+        let s = try await installLH()
+        try FileManager.default.removeItem(at: s.dir.appendingPathComponent("BG3.jpg"))
+        let users = s.dir.appendingPathComponent("bg3.jpg")
+        writeImage(users, gray: 0.3, type: .jpeg)
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths.filter { $0 != "backgrounds/BG3.jpg" })
+        let trasher = FakeTrasher()
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(removed: ["backgrounds/BG3.jpg"]), theme: try scanned(s.root), entry: entry)
+        #expect(summary == UpdateSummary(added: 0, changed: 0, removed: 0))
+        #expect(trasher.trashed.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: users.path))
+        #expect(try meta(s.root).files?.contains { $0.path == "backgrounds/BG3.jpg" } == false)
+    }
+
+    @Test func secondApplyForTheSameThemeIsRefusedWhileOneRuns() async throws {
+        let s = try await installLH()
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths + ["backgrounds/BG5.png"])
+        serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
+        let gated = GatedHTTP(s.fake)
+        let updater = ThemeUpdater(root: s.root, http: gated, trasher: FakeTrasher())
+        let theme = try scanned(s.root)
+        let first = Task { try await updater.apply(UpdateDiff(added: ["backgrounds/BG5.png"]), theme: theme, entry: entry) }
+        await gated.waitUntilEntered()
+        await #expect(throws: UpdateError.alreadyUpdating) {
+            _ = try await updater.apply(UpdateDiff(added: ["backgrounds/BG5.png"]), theme: theme, entry: entry)
+        }
+        gated.release()
+        #expect(try await first.value == UpdateSummary(added: 1, changed: 0, removed: 0))
+        // Cleared once the first finished.
+        _ = try await updater.apply(UpdateDiff(), theme: try scanned(s.root), entry: entry)
+        #expect(try names(s.dir) == ["BG1.jpeg", "BG2.png", "BG3.jpg", "BG4.png", "BG5.png"])
     }
 
     @Test func missingFolderThrowsAndChangesNothing() async throws {
@@ -608,12 +717,28 @@ struct ThemeUpdatesTests {
 private final class FakeTrasher: Trasher, @unchecked Sendable {
     struct Failure: Error {}
     var trashed: [URL] = []
-    var fails = false
+    /// File names whose trashing fails.
+    var failing: Set<String> = []
     let bin = tempDir()
     func trash(_ url: URL) throws {
-        if fails { throw Failure() }
+        if failing.contains(url.lastPathComponent) { throw Failure() }
         trashed.append(url)
         try FileManager.default.moveItem(at: url, to: bin.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
+    }
+}
+
+/// Passes requests to `inner`, but holds each one until `release()` is called.
+private final class GatedHTTP: HTTPClient, @unchecked Sendable {
+    let inner: FakeHTTP
+    private let entered = AsyncStream<Void>.makeStream()
+    private let gate = AsyncStream<Void>.makeStream()
+    init(_ inner: FakeHTTP) { self.inner = inner }
+    func waitUntilEntered() async { for await _ in entered.stream { return } }
+    func release() { gate.continuation.yield(); gate.continuation.finish() }
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        entered.continuation.yield()
+        for await _ in gate.stream { break }
+        return try await inner.get(url, headers: headers)
     }
 }
 

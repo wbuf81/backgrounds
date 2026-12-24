@@ -172,6 +172,10 @@ public enum UpdateError: Error, Equatable, Sendable {
     case folderMissing
     /// A repo path that can't be turned into a download URL.
     case badPath(String)
+    /// An update of this theme is already running.
+    case alreadyUpdating
+    /// An update failed and some files could not be put back; the originals are in this folder.
+    case rollbackFailed(String)
 
     public var message: String {
         switch self {
@@ -180,6 +184,8 @@ public enum UpdateError: Error, Equatable, Sendable {
         case .themeMissing: "This theme isn't recorded in themes.json"
         case .folderMissing: "This theme's folder is missing from the library"
         case .badPath(let p): "Couldn't download \(p)"
+        case .alreadyUpdating: "This theme is already being updated"
+        case .rollbackFailed(let path): "The update failed and some pictures couldn't be put back. The originals are in \(path)"
         }
     }
 }
@@ -213,6 +219,8 @@ public actor ThemeUpdater {
     private let root: URL
     private let http: HTTPClient
     private let trasher: Trasher
+    /// Keys of themes with an `apply` running.
+    private var updating: Set<String> = []
 
     public init(root: URL, http: HTTPClient = URLSessionHTTPClient(), trasher: Trasher = FinderTrasher()) {
         self.root = root
@@ -237,24 +245,31 @@ public actor ThemeUpdater {
         }
     }
 
-    /// Downloads added and changed files to a staging folder first, then moves them in, trashes
-    /// removed ones, and rewrites the records. Throws with nothing changed if any download fails.
+    /// Downloads added and changed files to a staging folder first, then moves them in, rewrites the
+    /// records, and trashes removed ones. Throws with nothing changed if any download fails.
     ///
+    /// - A recorded local name is used only if it is a plain file name (see `usableLocal`) and no file that
+    ///   differs from it only in case is in the folder; otherwise the record counts as not kept.
     /// - A changed file replaces its recorded local name (bringing it back if the user deleted it), so its
     ///   relPath and any "Skip in rotation" choice survive. If the new version is not an image, the old file stays.
-    /// - An added file, or a changed one that was not kept before, gets a name no file in the folder
+    /// - An added file, or a changed one with no usable local name, gets a name no file in the folder
     ///   (or record) has, compared without case.
-    /// - A removed file goes to the Trash unless it was adopted; either way its record is dropped.
-    /// - If moving, trashing or writing themes.json fails, moved files are put back and the records are left
-    ///   as they were. A file already handed to the Trash stays there; its record then reads as user-deleted.
+    /// - A removed file goes to the Trash only if it was not adopted and is in the folder under exactly its
+    ///   recorded name; either way its record is dropped.
+    /// - Moves and the themes.json write are undone together if either fails, leaving everything as it was.
+    ///   Trashing happens only after the records are written; a file that can't be trashed is left in place,
+    ///   unrecorded, and is not counted.
+    /// - A second `apply` for a theme that is already updating throws `alreadyUpdating`.
     public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme) async throws -> UpdateSummary {
         try Self.check(theme, entry)
+        guard !updating.contains(theme.key) else { throw UpdateError.alreadyUpdating }
+        updating.insert(theme.key)
+        defer { updating.remove(theme.key) }
+
         let fm = FileManager.default
         let dir = root.appendingPathComponent(theme.source).appendingPathComponent(theme.folder)
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { throw UpdateError.folderMissing }
-        guard let meta = MetaIndex.load(from: root.appendingPathComponent("themes.json"))
-            .meta(source: theme.source, folder: theme.folder) else { throw UpdateError.themeMissing }
+        guard Self.isFolder(dir) else { throw UpdateError.folderMissing }
+        guard currentMeta(theme) != nil else { throw UpdateError.themeMissing }
 
         let fetchPaths = Self.unique(diff.added + diff.changed)
         var urls: [URL] = []
@@ -268,7 +283,8 @@ public actor ThemeUpdater {
         // 1. Download everything. The theme folder is not touched until every download has succeeded.
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
-        defer { try? fm.removeItem(at: staging) }
+        var keepStaging = false
+        defer { if !keepStaging { try? fm.removeItem(at: staging) } }
         struct Fetched { let sha: String; let isImage: Bool; let staged: URL }
         var fetched: [String: Fetched] = [:]
         for (i, path) in fetchPaths.enumerated() {
@@ -280,12 +296,21 @@ public actor ThemeUpdater {
         }
         try Task.checkCancellation()
 
-        // 2. Plan. Names are only listed, never opened, so files without a record are never read.
+        // 2. Plan. No `await` from here on, so the records and folder read below are what gets changed.
+        // Names are only listed, never opened, so files without a record are never read.
+        guard Self.isFolder(dir) else { throw UpdateError.folderMissing }
+        guard let meta = currentMeta(theme) else { throw UpdateError.themeMissing }
         var records = meta.files ?? []
         var index: [String: Int] = [:]
         for (i, r) in records.enumerated() where index[r.path] == nil { index[r.path] = i }
-        var taken = Set(try fm.contentsOfDirectory(atPath: dir.path).map { $0.lowercased() })
-        taken.formUnion(records.compactMap { $0.local?.lowercased() })
+        let onDisk = Set(try fm.contentsOfDirectory(atPath: dir.path))           // exact names
+        let onDiskLower = Set(onDisk.map { $0.lowercased() })
+        var taken = onDiskLower.union(records.compactMap { Self.usableLocal($0.local)?.lowercased() })
+        /// The record's local name if it is safe and not shadowed by a file differing only in case.
+        func ownedLocal(_ r: InstalledFile) -> String? {
+            guard let l = Self.usableLocal(r.local) else { return nil }
+            return onDisk.contains(l) || !onDiskLower.contains(l.lowercased()) ? l : nil
+        }
         struct Placement { let staged: URL; let dest: URL; let replaces: Bool }
         var placements: [Placement] = []
         var added = 0, changed = 0
@@ -293,6 +318,7 @@ public actor ThemeUpdater {
         for path in fetchPaths {
             guard let f = fetched[path] else { continue }
             var r = index[path].map { records[$0] } ?? InstalledFile(path: path, sha: nil, local: nil)
+            r.local = ownedLocal(r)
             if let local = r.local {
                 if f.isImage {
                     placements.append(Placement(staged: f.staged, dest: dir.appendingPathComponent(local), replaces: true))
@@ -317,18 +343,20 @@ public actor ThemeUpdater {
             guard let i = index[path] else { continue }
             dropped.insert(path)
             let r = records[i]
-            guard let local = r.local, r.adopted != true, !destinations.contains(local.lowercased()) else { continue }
+            guard r.adopted != true, let local = Self.usableLocal(r.local), onDisk.contains(local),
+                  !destinations.contains(local.lowercased()) else { continue }
             let url = dir.appendingPathComponent(local)
-            if fm.fileExists(atPath: url.path) { toTrash.append(url) }
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue { toTrash.append(url) }
         }
         records.removeAll { dropped.contains($0.path) }
 
-        // 3. Move into place, trash, then write themes.json; undo the moves if any of it fails.
+        // 3. Move into place and write themes.json; undo the moves if either fails.
         enum Step { case placed(URL, back: URL), backedUp(URL, backup: URL) }
         var steps: [Step] = []
         do {
             for (i, p) in placements.enumerated() {
-                if p.replaces && fm.fileExists(atPath: p.dest.path) {
+                if p.replaces && onDisk.contains(p.dest.lastPathComponent) {
                     let backup = staging.appendingPathComponent("old-\(i)")
                     try fm.moveItem(at: p.dest, to: backup)
                     steps.append(.backedUp(p.dest, backup: backup))
@@ -336,21 +364,49 @@ public actor ThemeUpdater {
                 try fm.moveItem(at: p.staged, to: p.dest)   // fails rather than overwrite an existing file
                 steps.append(.placed(p.dest, back: p.staged))
             }
-            for url in toTrash { try trasher.trash(url) }
             let final = records
             try ThemesFile.update(root: root, source: theme.source, folder: theme.folder) { m in
                 m.slug = entry.slug; m.commit = entry.commit; m.files = final
             }
         } catch {
+            var undoFailed = false
             for step in steps.reversed() {
-                switch step {
-                case .placed(let url, let back): try? fm.moveItem(at: url, to: back)
-                case .backedUp(let url, let backup): try? fm.moveItem(at: backup, to: url)
-                }
+                do {
+                    switch step {
+                    case .placed(let url, let back): try fm.moveItem(at: url, to: back)
+                    case .backedUp(let url, let backup): try fm.moveItem(at: backup, to: url)
+                    }
+                } catch { undoFailed = true }
+            }
+            if undoFailed {
+                keepStaging = true   // it may hold the only copy of a replaced file
+                throw UpdateError.rollbackFailed(staging.path)
             }
             throw error
         }
-        return UpdateSummary(added: added, changed: changed, removed: toTrash.count)
+
+        // 4. The records no longer list these files, so one that can't be trashed is simply left alone.
+        var trashed = 0
+        for url in toTrash where (try? trasher.trash(url)) != nil { trashed += 1 }
+        return UpdateSummary(added: added, changed: changed, removed: trashed)
+    }
+
+    /// The theme's entry in themes.json as it is now.
+    private func currentMeta(_ theme: Theme) -> ThemeMeta? {
+        MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: theme.source, folder: theme.folder)
+    }
+
+    /// A recorded local name the updater may touch: a plain file name, as `ThemeInstaller.localName` would make
+    /// it (not empty, `.` or `..`, no `/` or `:`, not hidden). Anything else would resolve to the theme folder or
+    /// outside it.
+    static func usableLocal(_ local: String?) -> String? {
+        guard let local, ThemeInstaller.localName(for: local, taken: []) == local else { return nil }
+        return local
+    }
+
+    private static func isFolder(_ url: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
     }
 
     private static func check(_ theme: Theme, _ entry: CatalogTheme) throws {
