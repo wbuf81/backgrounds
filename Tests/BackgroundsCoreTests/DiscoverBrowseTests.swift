@@ -9,13 +9,14 @@ private func date(_ s: String) -> Date { try! Date(s, strategy: .iso8601.year().
 
 func ct(_ slug: String, name: String? = nil, author: String = "a", light: Bool = false, hue: String = "blue",
         stars: Int = 0, added: String? = nil, pushed: String? = nil, wallpapers: Int = 1, tags: [String] = [],
-        featured: Bool = false, accent: String? = nil) -> CatalogTheme {
+        featured: Bool = false, accent: String? = nil, repo: GitHubRepo? = nil, commit: String = "c",
+        paths: [String]? = nil) -> CatalogTheme {
     CatalogTheme(
-        slug: slug, name: name ?? slug, repo: GitHubRepo(owner: author, name: slug), author: author,
+        slug: slug, name: name ?? slug, repo: repo ?? GitHubRepo(owner: author, name: slug), author: author,
         description: "", license: nil, isLight: light, hue: hue,
         accent: accent, background: nil, foreground: nil, palette: [],
-        wallpaperPaths: (0..<wallpapers).map { "backgrounds/\($0).png" },
-        hasVideo: false, totalBytes: 0, commit: "c", thumb: nil, preview: nil, placeholder: nil,
+        wallpaperPaths: paths ?? (0..<wallpapers).map { "backgrounds/\($0).png" },
+        hasVideo: false, totalBytes: 0, commit: commit, thumb: nil, preview: nil, placeholder: nil,
         stars: stars, added: added.map(date), pushed: pushed.map(date), tags: tags, featured: featured)
 }
 
