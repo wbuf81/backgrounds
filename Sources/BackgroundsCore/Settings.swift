@@ -32,6 +32,7 @@ public final class SettingsStore: @unchecked Sendable {
     static let stateKey = "rotation.state"
     static let favoritesKey = "library.favorites"
     static let browseKey = "library.browse"
+    static let discoverKey = "discover.browse"
 
     public init(defaults: UserDefaults) { self.defaults = defaults }
 
@@ -55,6 +56,12 @@ public final class SettingsStore: @unchecked Sendable {
     public var browse: BrowseOptions {
         get { read(Self.browseKey) ?? BrowseOptions() }
         set { write(newValue, Self.browseKey) }
+    }
+
+    /// Discover's sort and filters, remembered between launches.
+    public var discoverOptions: DiscoverOptions {
+        get { read(Self.discoverKey) ?? DiscoverOptions() }
+        set { write(newValue, Self.discoverKey) }
     }
 
     private func read<T: Decodable>(_ key: String) -> T? {
