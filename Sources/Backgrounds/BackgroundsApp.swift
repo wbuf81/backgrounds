@@ -81,7 +81,22 @@ struct BackgroundsApp: App {
         .defaultSize(width: 1320, height: 900)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
-            CommandGroup(replacing: .appInfo) { Button("About Backgrounds") { showAbout(root: model.root) } }
+            CommandGroup(replacing: .appInfo) {
+                Button("About Backgrounds") { showAbout(root: model.root) }
+                CheckForUpdatesButton(model: model)
+            }
+            CommandGroup(replacing: .help) {
+                Link("Backgrounds Help", destination: AppLinks.help).keyboardShortcut("?")
+                Link("Keyboard Shortcuts", destination: AppLinks.shortcuts)
+                Link("Privacy and Network Use", destination: AppLinks.privacy)
+                Divider()
+                Link("What\u{2019}s New", destination: AppLinks.releases)
+                Link("Report an Issue\u{2026}", destination: AppLinks.issues)
+                Divider()
+                Link("Backgrounds on GitHub", destination: AppLinks.repo)
+                Link("Wesley Bard on GitHub", destination: AppLinks.author)
+                Link("Omarchy Theme Marketplace", destination: Marketplace.home)
+            }
             CommandGroup(after: .toolbar) {
                 Button("Rescan Library") { model.rescan() }.keyboardShortcut("r")
             }
@@ -97,5 +112,19 @@ struct BackgroundsApp: App {
             MenuBarLabel(model: model, controller: model.controller)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Checks now and opens Settings, where the result is shown.
+private struct CheckForUpdatesButton: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Check for Updates\u{2026}") {
+            model.checkForUpdates(manual: true)
+            openSettings()
+        }
+        .disabled(model.checkingForUpdates)
     }
 }

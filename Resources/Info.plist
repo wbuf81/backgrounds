@@ -24,6 +24,8 @@
 	<string>26.0</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Backgrounds reads your wallpaper collection from the library folder you choose (by default Documents/Backgrounds).</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Wesley Bard. MIT License.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

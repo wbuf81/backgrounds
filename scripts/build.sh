@@ -23,7 +23,7 @@ cp "$BIN" "$APP/Contents/MacOS/Backgrounds"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [ ! -f Resources/AppIcon.icns ]; then
   tmp=$(mktemp -d)/AppIcon.iconset
-  swift scripts/make_icon.swift "$tmp"
+  swift scripts/make_icon.swift Resources/AppIcon-source.png "$tmp"
   iconutil -c icns "$tmp" -o Resources/AppIcon.icns
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

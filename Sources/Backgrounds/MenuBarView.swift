@@ -421,12 +421,38 @@ struct MenuBarLabel: View {
     }
 }
 
+/// Where the app's own pages live: the menus and the About window link here.
+enum AppLinks {
+    static let author = URL(string: "https://github.com/\(UpdateChecker.repo.owner)")!
+    static let repo = UpdateChecker.repo.url
+    static let help = URL(string: "\(repo.absoluteString)#readme")!
+    static let shortcuts = URL(string: "\(repo.absoluteString)#keyboard-and-mouse")!
+    static let privacy = URL(string: "\(repo.absoluteString)#privacy-and-network")!
+    static let releases = URL(string: "\(repo.absoluteString)/releases")!
+    static let issues = URL(string: "\(repo.absoluteString)/issues/new")!
+    static let license = URL(string: "\(repo.absoluteString)/blob/main/LICENSE")!
+}
+
 @MainActor func showAbout(root: URL) {
     NSApp.activate()
     let folder = root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-    NSApp.orderFrontStandardAboutPanel(options: [
-        .credits: NSAttributedString(
-            string: "Wallpapers from \(folder). While rotating, Backgrounds sets the picture again when you switch Spaces or displays change.",
-            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]),
-    ])
+    let center = NSMutableParagraphStyle()
+    center.alignment = .center
+    center.paragraphSpacing = 6
+    let plain: [NSAttributedString.Key: Any] = [
+        .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: center,
+    ]
+    let credits = NSMutableAttributedString()
+    func text(_ s: String) { credits.append(NSAttributedString(string: s, attributes: plain)) }
+    func link(_ s: String, _ url: URL) {
+        credits.append(NSAttributedString(string: s, attributes: plain.merging([.link: url]) { $1 }))
+    }
+    text("A wallpaper gallery and rotator for your Mac.\n")
+    text("Made by "); link("Wesley Bard", AppLinks.author); text(" · "); link("Source on GitHub", AppLinks.repo); text("\n")
+    text("Discover themes come from the "); link("Omarchy theme marketplace", Marketplace.home)
+    text(" and belong to their authors.\n")
+    text("Your library is at \(folder).\n")
+    link("What\u{2019}s New", AppLinks.releases); text(" · "); link("Report an Issue", AppLinks.issues)
+    text(" · "); link("MIT License", AppLinks.license)
+    NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
 }
