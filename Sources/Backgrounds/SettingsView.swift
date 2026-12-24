@@ -84,7 +84,7 @@ struct SettingsView: View {
             ReleaseAlertsSection(discover: model.discover)
             Section("Theme pages") {
                 Toggle("Show GitHub info", isOn: $showRepoInfo)
-                Text("Theme pages show the author, description, stars and license from the theme's GitHub repo. Backgrounds looks each repo up at most once a day and remembers it. Turn this off to keep theme pages offline.")
+                Text("Theme pages show the author, description, stars and license from the theme's GitHub repo. Backgrounds looks each repo up at most once a day and remembers it. Artist pages show the artist's picture and profile the same way. Turn this off to keep both offline.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

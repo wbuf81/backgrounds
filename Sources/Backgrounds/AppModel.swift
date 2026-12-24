@@ -41,6 +41,11 @@ struct Toast: Identifiable, Equatable {
     private let store = SettingsStore(defaults: .standard)
     @Published var path: [String] = []
     @Published var viewer: ViewerState?
+    /// True when the window is too narrow for the full toolbar: counts are hidden, search and sort shrink.
+    @Published var compactToolbar = false
+    static let compactBelow: CGFloat = 1180
+    /// The "In rotation" drawer over the window.
+    @Published var showRotation = false
     @Published var screen: Screen = .library {
         didSet { if oldValue == .discover && screen != .discover { discover.leftDiscover() } }
     }
@@ -83,6 +88,7 @@ struct Toast: Identifiable, Equatable {
     let controller: RotationController
     /// GitHub details for theme pages, cached on disk for a day.
     let repoInfo = RepoInfoService(cacheDir: caches.appendingPathComponent("repos"))
+    let artistInfo = ArtistInfoService(cacheDir: caches.appendingPathComponent("artists"))
     static let showRepoInfoKey = "themes.showGitHubInfo"
     let thumbs = ThumbnailCache(dir: caches.appendingPathComponent("thumbs"))
     @Published private(set) var scanning = false
@@ -349,6 +355,7 @@ struct Toast: Identifiable, Equatable {
 
     /// Shows a theme's page (switching to the library), waiting for the next scan if it isn't loaded yet.
     func open(themeKey key: String) {
+        showRotation = false
         if themes.contains(where: { $0.key == key }) {
             screen = .library
             path = [key]
@@ -362,6 +369,7 @@ struct Toast: Identifiable, Equatable {
     @discardableResult
     func goBack() -> Bool {
         if viewer != nil { viewer = nil; return true }
+        if showRotation { showRotation = false; return true }
         if screen == .discover { return discover.goBack() }
         if !path.isEmpty { path.removeLast(); return true }
         return false

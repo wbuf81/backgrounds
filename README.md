@@ -44,16 +44,20 @@ its wallpapers, colors and GitHub link straight into your library. It shows up i
 already have are marked **In library**, and adding never replaces a folder you put there yourself; if it has to replace its own earlier copy, the old one goes to the Trash. Wallpapers on a theme page load by themselves unless the theme is large, in which
 case a **Load wallpapers** button shows the size first. Click one to see it full screen.
 
-Search with **Search name, artist, tag or color**. You can search by color two ways: type a hex color
+Search by name, artist, tag or color. You can search by color two ways: type a hex color
 (`#ff8800`, `#f80`, or six digits like `ff8800`) and the closest accent colors come first; or type a color
 name such as `teal`, `violet` or `gray`. **More like this** on a theme page finds themes with a similar accent. The
 **link** button still takes any themes.omarchy.org or GitHub link, for themes the grid doesn't list.
 
 - **Bookmark** a theme (the bookmark on a tile, or on its page) to save it for later. The **Bookmarked** filter shows
   just those.
-- **Follow** an artist from a theme page, or from a Library theme page's **About** sidebar. New themes from artists you
+- **Follow** an artist from their page, a theme page, or a Library theme page's **About** sidebar. New themes from artists you
   follow get a **NEW** badge, and the **Following** filter shows how many there are. A theme you were already able to see
   when you followed the artist is never new.
+- **Artists** (the people button in the toolbar) lists everyone you follow, then **Suggested for you**: artists whose
+  themes you already have or bookmarked come first, then the most installed. Click an artist, or an author's name on any
+  theme page, for their page: their picture, bio, location and website from GitHub, how many themes, wallpapers,
+  installs and stars they have, and every theme they've published.
 - **Release alerts** are off by default. Turn on **Notify me about new themes from artists I follow**, in **Settings**
   or at the top of the Following view, and macOS notifies you when someone you follow publishes. Clicking the notification
   opens Discover on Following.
@@ -63,6 +67,8 @@ name such as `teal`, `violet` or `gray`. **More like this** on a theme page find
   deletes a picture you added yourself, never undoes **Skip in rotation**, and never touches themes you added any other way.
 
 <img src="docs/images/discover.jpg" alt="The Discover screen: a grid of themes from the Omarchy marketplace, each with a desktop preview, name, author, wallpaper count and stars, under a toolbar with search, sort, filter and refresh" width="100%">
+
+<img src="docs/images/artist.jpg" alt="An artist page in Discover: the artist's picture, name and bio, counts of themes, wallpapers, installs, stars and GitHub followers, Following and GitHub buttons, and a grid of every theme they've published" width="100%">
 
 ### 🔎 Sort and filter
 
@@ -81,6 +87,21 @@ Your choices are remembered, and **Clear Filters** resets them.
     <td valign="top"><img src="docs/images/filter.png" alt="Discover's Filter menu: Appearance, Featured, New, Updates Available, Bookmarked, Following, In Library or not, and Color"></td>
   </tr>
 </table>
+
+### 🔁 See what's in rotation
+
+The bar at the bottom always says how much is in rotation, like **33 wallpapers · 8 themes**. Click it and a drawer
+slides up with everything in one place:
+
+- **Up next:** what's on your desktop now and the next twelve pictures, in the order they'll appear. Click one to show
+  it now, or **Reshuffle** for a new random order.
+- **Themes in rotation:** every theme you've picked, side by side, with all of its wallpapers. Click a picture to show
+  it now, hover for the eye button to skip it (skipped ones are greyed out), or **Remove** the whole theme.
+  Right-click for **View Full Size** and **Show in Finder**.
+
+**Clear All** empties the rotation, with Undo. Press `Esc` or click outside to close the drawer.
+
+<img src="docs/images/rotation.jpg" alt="The In rotation drawer over the library: a header reading 33 wallpapers, 8 themes, 9 skipped; an Up next grid starting with the picture on the desktop and twelve numbered pictures after it; and below, each theme in rotation as a card with its wallpapers" width="100%">
 
 ### 🖥 Full-screen viewer
 
@@ -226,7 +247,7 @@ to a title. `scripts/extract_meta.py` is a one-time helper that built the origin
 | Shortcut | Action |
 |---|---|
 | `/` or `⌘F` | Search (in the Library or Discover) |
-| `Esc` | Clear search, close the viewer, or go back |
+| `Esc` | Clear search, close the viewer or the rotation drawer, or go back |
 | `←` `→` | Previous / next wallpaper in the viewer |
 | `⌘R` | Rescan the library |
 | `⌘[`, mouse back button, swipe right | Go back |
@@ -260,6 +281,9 @@ Backgrounds goes online in a few places, and nowhere else:
   the marketplace.
 - **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
   so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
+- **Artists**: the artists list loads each artist's picture from github.com as it scrolls into view, and an artist's page
+  asks GitHub (api.github.com) for their profile, at most once a day per artist. Both are cached, and the same
+  **Show GitHub info** switch turns them off; artists then show an initial instead of a picture.
 - **Update check**: once a day, one request for this repo's latest release. Nothing about you or your library is sent.
   Turn it off in **Settings → Updates**.
 - **Release alerts**: only if you turn them on. Backgrounds then loads the marketplace's theme list and install counts

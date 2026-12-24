@@ -35,10 +35,18 @@ import Combine
             treeAttempts = [:]
             writeAttempts = []
             authors = Set(catalog?.themes.map { $0.author.lowercased() } ?? [])
+            artists = Artists.all(catalog?.themes ?? [], metrics: metrics)
             refilter()
         }
     }
-    @Published private(set) var metrics: [String: InstallMetrics] = [:] { didSet { refilter() } }
+    @Published private(set) var metrics: [String: InstallMetrics] = [:] {
+        didSet {
+            artists = Artists.all(catalog?.themes ?? [], metrics: metrics)
+            refilter()
+        }
+    }
+    /// Everyone with a theme in the catalog shown, by name.
+    private(set) var artists: [Artist] = []
     /// "Couldn't refresh…" while an older cached catalog is shown.
     @Published private(set) var notice: String?
     /// True while the catalog is being fetched (the Refresh button spins).
@@ -61,7 +69,8 @@ import Combine
     private(set) var bookmarkedCount = 0
     /// Bumped to scroll the grid back to the top.
     @Published private(set) var scrollToTop = 0
-    /// [] = grid, [slug] = theme page. Opening a new theme's page marks it seen.
+    /// [] = grid. The last entry is what's shown: a theme's slug (its page), or an artist route (see
+    /// DiscoverModel+Artists.swift). Opening a new theme's page marks it seen.
     @Published var path: [String] = [] { didSet { if let slug = path.last { markSeen([slug]) } } }
     /// Downloads in progress or failed, by slug.
     @Published private(set) var jobs: [String: Job] = [:]
@@ -171,8 +180,10 @@ import Combine
         scrollToTop += 1
     }
 
-    /// Everything by one author.
-    func showAuthor(_ login: String) { search(login) }
+    /// Everything by one author: their artist page, or a search when the catalog shown doesn't list them.
+    func showAuthor(_ login: String) {
+        if hasThemes(by: login) { showArtist(login) } else { search(login) }
+    }
 
     /// Themes whose accent looks like this one's. Nothing happens for a theme without an accent.
     func moreLike(_ theme: CatalogTheme) {
@@ -280,9 +291,14 @@ import Combine
 
     // MARK: Navigation
 
+    /// Shows a theme's page. From an artist page (or the artists list) Back returns there; another theme's page
+    /// is replaced.
     func open(_ slug: String) {
         viewer = nil
-        path = [slug]
+        var p = path
+        if let last = p.last, Self.route(last) == nil { p.removeLast() }
+        p.append(slug)
+        path = p
     }
 
     /// Closes the viewer, else leaves the theme page. False on the grid.

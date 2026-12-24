@@ -1,17 +1,17 @@
 import BackgroundsCore
 import SwiftUI
 
-/// Pinned bottom bar: what's selected, mode, interval, Start/Pause, Next, and what's showing now.
+/// Pinned bottom bar: what's in rotation (click for the drawer), mode, interval, Start/Pause, Next, and what's showing now.
 struct RotationBar: View {
     @ObservedObject var model: AppModel
     @ObservedObject var controller: RotationController
-    @State private var showSelection = false
 
     var body: some View {
         let s = controller.settings
         let selectedThemes = model.themes.filter { s.selected.contains($0.key) }
+        let summary = controller.rotation
         HStack(spacing: 12) {
-            Button { showSelection.toggle() } label: {
+            Button { model.showRotation.toggle() } label: {
                 HStack(spacing: 6) {
                     HStack(spacing: -4) {
                         ForEach(selectedThemes.prefix(4)) { t in
@@ -19,14 +19,16 @@ struct RotationBar: View {
                                 .overlay(Circle().stroke(Palette.panel, lineWidth: 1.5))
                         }
                     }
-                    Text(selectedThemes.isEmpty ? "No themes selected"
-                         : "\(selectedThemes.count) theme\(selectedThemes.count == 1 ? "" : "s") selected")
+                    Text(summary.label ?? (selectedThemes.isEmpty ? "No themes selected" : "Nothing in rotation"))
                         .monospacedDigit()
                     Image(systemName: "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.muted)
+                        .rotationEffect(.degrees(model.showRotation ? 180 : 0))
                 }
             }
             .buttonStyle(PanelButtonStyle())
-            .popover(isPresented: $showSelection, arrowEdge: .top) { selectionList(selectedThemes) }
+            .help(model.showRotation ? "Close" : "See every wallpaper in rotation and what's up next")
+            .accessibilityLabel("In rotation: \(summary.label ?? "nothing")")
+            .accessibilityHint(model.showRotation ? "Closes the list" : "Shows every wallpaper in rotation")
 
             Seg(options: RotationMode.allCases.map { ($0, $0.label) },
                 value: Binding(get: { s.mode }, set: { controller.setMode($0) }))
@@ -71,7 +73,8 @@ struct RotationBar: View {
             nowShowing
         }
         .padding(.horizontal, 24).padding(.vertical, 12)
-        .background(.ultraThinMaterial)
+        // While the drawer is open the bar is its footer: same surface, no seam.
+        .background { if model.showRotation { Color(hex: "#1d1d24") } else { Rectangle().fill(.ultraThinMaterial) } }
         .background(Palette.bg.opacity(0.74))
         .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
@@ -106,28 +109,5 @@ struct RotationBar: View {
             return "\(t.name) · next at \(next.formatted(date: .omitted, time: .shortened))"
         }
         return "\(t.name) · changes on login and wake"
-    }
-
-    private func selectionList(_ themes: [Theme]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if themes.isEmpty {
-                Text("Click the circle on any theme to add it.").foregroundStyle(Palette.muted)
-            } else {
-                ForEach(themes) { t in
-                    HStack {
-                        Swatches(colors: Array(t.colors.prefix(3)), size: 10)
-                        Text(t.name)
-                        Spacer()
-                        Text("\(t.wallpapers.count)").monospacedDigit().foregroundStyle(Palette.muted)
-                        Button { model.toggle(t.key) } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
-                            .foregroundStyle(Palette.muted)
-                    }
-                }
-                Divider()
-                Button("Clear all") { controller.setSelected([]) }.buttonStyle(.plain).foregroundStyle(Palette.muted)
-            }
-        }
-        .font(.system(size: 13))
-        .padding(14).frame(width: 280)
     }
 }

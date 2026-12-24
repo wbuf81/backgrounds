@@ -18,11 +18,22 @@ struct DiscoverView: View {
                 .accessibilityHidden(!onGrid)
                 // Keeps the hidden grid's cards out of keyboard focus, so Return can't open an unseen theme.
                 .disabled(!onGrid)
-            if let slug = discover.path.last {
-                if let theme = discover.catalog?.theme(slug: slug) {
-                    DiscoverThemeView(discover: discover, theme: theme).id(slug)
-                } else {
-                    missingTheme
+            if let entry = discover.path.last {
+                switch DiscoverModel.route(entry) {
+                case .list:
+                    ArtistsView(discover: discover)
+                case .artist(let login):
+                    if let artist = discover.artist(login) {
+                        ArtistPage(discover: discover, artist: artist).id(entry)
+                    } else {
+                        missing("This artist has no themes in the marketplace now.")
+                    }
+                case nil:
+                    if let theme = discover.catalog?.theme(slug: entry) {
+                        DiscoverThemeView(discover: discover, theme: theme).id(entry)
+                    } else {
+                        missing("This theme is no longer in the marketplace.")
+                    }
                 }
             }
         }
@@ -136,6 +147,9 @@ struct DiscoverView: View {
         return HStack(alignment: .top, spacing: 16) {
             Text(n == 0 ? "Nothing new from the artists you follow" : "\(n) new theme\(n == 1 ? "" : "s") from artists you follow")
                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.muted)
+            Button("See artists") { discover.showArtists() }.buttonStyle(.plain)
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.text)
+                .help("Everyone you follow, and artists you might like")
             Spacer(minLength: 12)
             ReleaseAlertsToggle(discover: discover).toggleStyle(.switch).controlSize(.small)
         }
@@ -145,9 +159,12 @@ struct DiscoverView: View {
     }
 
     private var noFollows: some View {
-        Text("You don't follow anyone yet. Open a theme and click Follow to see the artist's new themes here.")
-            .font(.system(size: 14)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 14) {
+            Text("You don't follow anyone yet. Follow an artist to see their new themes here.")
+                .font(.system(size: 14)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            Button("Find artists to follow") { discover.showArtists() }.buttonStyle(PanelButtonStyle(primary: true))
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var noBookmarks: some View {
@@ -183,10 +200,10 @@ struct DiscoverView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 
-    /// The catalog no longer lists the theme whose page was open (it changed on refresh).
-    private var missingTheme: some View {
-        state("This theme is no longer in the marketplace.") {
-            Button { _ = discover.goBack() } label: { Label("Discover", systemImage: "chevron.left") }
+    /// The catalog no longer lists the theme or artist whose page was open (it changed on refresh).
+    private func missing(_ message: String) -> some View {
+        state(message) {
+            Button { _ = discover.goBack() } label: { Label(discover.backTitle, systemImage: "chevron.left") }
                 .buttonStyle(PanelButtonStyle())
         }
     }

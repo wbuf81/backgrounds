@@ -50,7 +50,9 @@ struct HeaderTitle: View {
         HStack(alignment: .center, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Backgrounds").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
-                if model.screen == .library {
+                if model.compactToolbar {
+                    EmptyView()
+                } else if model.screen == .library {
                     Text("\(list.count) theme\(list.count == 1 ? "" : "s") · \(list.reduce(0) { $0 + $1.wallpapers.count }) wallpapers")
                         .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
                 } else {
@@ -106,7 +108,7 @@ struct HeaderControls: View {
                 sortMenu
                 filterMenu
             } else {
-                DiscoverControls(discover: model.discover, searchFocused: searchFocused)
+                DiscoverControls(discover: model.discover, searchFocused: searchFocused, compact: model.compactToolbar)
             }
             if let u = model.visibleUpdate { updateMenu(u) }
             if model.screen == .library {
@@ -150,7 +152,7 @@ struct HeaderControls: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 11)).foregroundStyle(Palette.muted)
-                Text(model.browse.sort.label)
+                if !model.compactToolbar { Text(model.browse.sort.label) }
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.muted)
             }
         }
@@ -200,7 +202,8 @@ struct HeaderControls: View {
     }
 
     private var search: some View {
-        SearchField(prompt: "Search themes", text: $model.query, focused: searchFocused)
+        SearchField(prompt: "Search themes", text: $model.query, focused: searchFocused,
+                    width: model.compactToolbar ? 150 : 220)
     }
 }
 
@@ -249,15 +252,17 @@ private struct SpinningRefresh: View {
 private struct DiscoverControls: View {
     @ObservedObject var discover: DiscoverModel
     var searchFocused: FocusState<Bool>.Binding
+    var compact = false
     @State private var showingLink = false
 
     var body: some View {
         HStack(spacing: 10) {
-            SearchField(prompt: "Search name, artist, tag or color",
+            SearchField(prompt: "Search themes or colors",
                         text: Binding(get: { discover.query }, set: { discover.edit(query: $0) }),
-                        focused: searchFocused, width: 240)
+                        focused: searchFocused, width: compact ? 150 : 240)
             sortMenu
             filterMenu
+            artistsButton
             linkButton
             Button { discover.refresh() } label: { SpinningRefresh(spinning: discover.loading) }
                 .buttonStyle(IconButtonStyle())
@@ -277,7 +282,7 @@ private struct DiscoverControls: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 11)).foregroundStyle(Palette.muted)
-                Text(sort.label)
+                if !compact { Text(sort.label) }
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.muted)
             }
         }
@@ -335,6 +340,21 @@ private struct DiscoverControls: View {
         .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(count > 0 ? "Filters, \(count) active" : "Filter")
         .help("Filter by appearance, featured, new, bookmarks, artists you follow, library or color")
+    }
+
+    /// The artists list: who you follow and who you might want to.
+    private var artistsButton: some View {
+        let showing = discover.path.last == DiscoverModel.artistsRoute
+        let n = discover.newFromFollowed.count
+        return Button { if showing { discover.showGrid() } else { discover.showArtists() } } label: {
+            Image(systemName: showing ? "person.2.fill" : "person.2")
+        }
+        .buttonStyle(IconButtonStyle())
+        .overlay(alignment: .topTrailing) {
+            if n > 0 { Circle().fill(Color(hex: "#8fd19e")).frame(width: 7, height: 7).offset(x: -3, y: 3) }
+        }
+        .accessibilityLabel(n > 0 ? "Artists, \(n) new themes from artists you follow" : "Artists")
+        .help("Artists you follow, and artists you might like")
     }
 
     /// The link box, behind a button so the toolbar fits the narrowest window.

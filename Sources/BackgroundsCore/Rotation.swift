@@ -190,3 +190,40 @@ public enum RotationEngine {
         return now >= next
     }
 }
+
+/// What the selected themes put into rotation: per theme, the wallpapers that rotate and the ones skipped.
+public struct RotationSummary: Equatable, Sendable {
+    public struct Group: Identifiable, Equatable, Sendable {
+        public let theme: Theme
+        /// Wallpapers that rotate, in rotation order.
+        public let included: [Wallpaper]
+        /// Wallpapers of this theme left out individually.
+        public let skipped: [Wallpaper]
+        public var id: String { theme.key }
+    }
+
+    /// Selected themes in rotation order, including ones whose every wallpaper is skipped.
+    public let groups: [Group]
+
+    public init(themes: [Theme], selected: Set<String>, excluded: Set<String> = []) {
+        groups = themes.filter { selected.contains($0.key) && !$0.wallpapers.isEmpty }
+            .sorted { RotationEngine.before($0.key, $1.key) }
+            .map { t in
+                Group(theme: t, included: t.wallpapers.filter { !excluded.contains($0.relPath) },
+                      skipped: t.wallpapers.filter { excluded.contains($0.relPath) })
+            }
+    }
+
+    /// Wallpapers that rotate.
+    public var wallpaperCount: Int { groups.reduce(0) { $0 + $1.included.count } }
+    public var skippedCount: Int { groups.reduce(0) { $0 + $1.skipped.count } }
+    /// Themes with at least one wallpaper that rotates.
+    public var themeCount: Int { groups.count { !$0.included.isEmpty } }
+
+    /// "212 wallpapers · 14 themes", or nil when nothing rotates.
+    public var label: String? {
+        let w = wallpaperCount, t = themeCount
+        guard w > 0 else { return nil }
+        return "\(w.formatted()) wallpaper\(w == 1 ? "" : "s") · \(t.formatted()) theme\(t == 1 ? "" : "s")"
+    }
+}

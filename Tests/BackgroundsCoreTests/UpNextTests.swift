@@ -97,6 +97,7 @@ let pool6 = (1...6).map { "a/T/\($0).png" }
     let (c, setter, _) = bigHarness()
     c.start()
     #expect(c.upNext.count == 3)
+    #expect(c.planned.count == 5)                        // a pool of six: everything but what's showing
     let planned = c.upNext
     c.next()
     #expect(c.current == planned[0])
@@ -139,4 +140,19 @@ let pool6 = (1...6).map { "a/T/\($0).png" }
     let cur = c.current!
     let i = c.pool.firstIndex(of: cur)!
     #expect(c.upNext == (1...3).map { c.pool[(i + $0) % c.pool.count] })
+}
+
+@MainActor @Test func controllerPlansTwelveAheadForTheRotationDrawer() {
+    let (c, _, _) = bigHarness(20)
+    c.start()
+    #expect(c.planned.count == 12)
+    #expect(Array(c.planned.prefix(3)) == c.upNext)
+    #expect(Set(c.planned).count == 12 && !c.planned.contains(c.current!))
+    let plan = c.planned
+    c.next()
+    #expect(c.current == plan[0])
+    #expect(Array(c.planned.prefix(11)) == Array(plan.dropFirst()))   // the plan holds; one more is added at the end
+    c.jump(to: plan[5])
+    #expect(c.current == plan[5])
+    #expect(!c.planned.contains(plan[5]) && c.planned.count == 12)
 }

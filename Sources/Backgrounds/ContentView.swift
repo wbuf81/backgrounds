@@ -29,6 +29,11 @@ struct ContentView: View {
                     ThemeDetailView(model: model, controller: controller, themeKey: key)
                 }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < AppModel.compactBelow } action: { compact in
+            if model.compactToolbar != compact { model.compactToolbar = compact }
+        }
+        .overlay { rotationDrawer }
+        .animation(.easeOut(duration: 0.22), value: model.showRotation)
         .safeAreaInset(edge: .bottom, spacing: 0) { RotationBar(model: model, controller: controller) }
         .overlay(alignment: .bottom) {
             if let t = model.toast {
@@ -62,6 +67,26 @@ struct ContentView: View {
         .onDisappear {
             if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
             if let m = mouseMonitor { NSEvent.removeMonitor(m); mouseMonitor = nil }
+        }
+    }
+
+    /// The "In rotation" drawer, sitting on top of the rotation bar with the rest of the window dimmed.
+    @ViewBuilder private var rotationDrawer: some View {
+        if model.showRotation {
+            GeometryReader { g in
+                VStack(spacing: 0) {
+                    Color.black.opacity(0.62)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.showRotation = false }
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    RotationDrawer(model: model, controller: controller)
+                        .frame(height: max(300, min(g.size.height - 60, g.size.height * 0.7)))
+                        .background(Color.black.opacity(0.62))
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .transition(.opacity)
         }
     }
 

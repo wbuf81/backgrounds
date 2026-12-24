@@ -60,14 +60,21 @@ import Foundation
         poolChanged()
     }
     public var nextChange: Date? { settings.running ? state.nextChange : nil }
-    /// The next few planned wallpapers (relPaths).
-    public var upNext: [String] { state.queue }
+    /// The next few planned wallpapers (relPaths), for the menu bar.
+    public var upNext: [String] { Array(state.queue.prefix(Self.upNextCount)) }
+    /// Every planned wallpaper, in the order rotation will show them (up to `planCount`).
+    public var planned: [String] { state.queue }
     public var canGoBack: Bool { !state.history.isEmpty }
     static let upNextCount = 3
+    static let planCount = 12
+    /// What's in rotation, theme by theme, for the rotation drawer.
+    public var rotation: RotationSummary {
+        RotationSummary(themes: themes, selected: settings.selected, excluded: settings.excluded)
+    }
 
     private func replan() {
         var rng = SystemRandomNumberGenerator()
-        state = RotationEngine.planned(state, pool: pool, mode: settings.mode, count: Self.upNextCount, rng: &rng)
+        state = RotationEngine.planned(state, pool: pool, mode: settings.mode, count: Self.planCount, rng: &rng)
     }
 
     /// Goes back to the previous wallpaper. Keeps rotating (the timer restarts).
@@ -141,6 +148,12 @@ import Foundation
         persist()
     }
 
+    /// Throws the plan away and makes a new one (a new random order in shuffle mode).
+    public func reshuffle() {
+        state.queue = []
+        replan()
+        persist()
+    }
     public func setInterval(_ i: RotationInterval) {
         settings.interval = i
         if settings.running { state.nextChange = i.nextChange(after: now()); scheduleTimer() }

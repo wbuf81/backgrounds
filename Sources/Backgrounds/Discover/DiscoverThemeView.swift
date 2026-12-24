@@ -20,9 +20,9 @@ struct DiscoverThemeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button { _ = discover.goBack() } label: { Label("Discover", systemImage: "chevron.left") }
+                Button { _ = discover.goBack() } label: { Label(discover.backTitle, systemImage: "chevron.left") }
                     .buttonStyle(PanelButtonStyle())
-                    .help("Back to Discover (Esc)")
+                    .help("Back (Esc)")
                     .padding(.bottom, 18)
                 header.padding(.bottom, 30)
                 ViewThatFits(in: .horizontal) {
@@ -148,7 +148,7 @@ struct DiscoverThemeView: View {
                         Text(theme.author).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
                     }
                     .buttonStyle(.plain)
-                    .help("See every theme by \(theme.author)")
+                    .help("See \(theme.author)'s page and every theme they've made")
                     FollowButton(discover: discover, login: theme.author)
                 }
             }
