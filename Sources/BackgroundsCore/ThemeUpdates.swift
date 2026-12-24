@@ -116,16 +116,18 @@ public enum ThemeUpdates {
     }
 }
 
-/// One update, taken whole: the library theme it applies to, the catalog entry its diff was computed against, and
-/// the diff. Applying a diff with any other entry would record a commit whose changes were never looked at.
+/// One update, taken whole: the library theme it applies to, the catalog entry its diff was computed against, the
+/// diff, and whether tree hashes were known. Applying a diff with any other entry would record a commit whose changes
+/// were never looked at. Without hashes, changed files couldn't be seen, so the update must not record the commit.
 public struct PlannedUpdate: Equatable, Sendable {
     /// Library theme key.
     public let key: String
     public let entry: CatalogTheme
     public let diff: UpdateDiff
+    public let hashesKnown: Bool
 
-    public init(key: String, entry: CatalogTheme, diff: UpdateDiff) {
-        self.key = key; self.entry = entry; self.diff = diff
+    public init(key: String, entry: CatalogTheme, diff: UpdateDiff, hashesKnown: Bool) {
+        self.key = key; self.entry = entry; self.diff = diff; self.hashesKnown = hashesKnown
     }
 }
 
@@ -169,7 +171,7 @@ public struct UpdateWork: Equatable, Sendable {
             case .available(let diff):
                 guard targets[entry.slug] == nil || theme.key == links.keyBySlug[entry.slug] else { continue }
                 available[entry.slug] = diff
-                targets[entry.slug] = PlannedUpdate(key: theme.key, entry: entry, diff: diff)
+                targets[entry.slug] = PlannedUpdate(key: theme.key, entry: entry, diff: diff, hashesKnown: treeHashes != nil)
             }
         }
     }
@@ -330,9 +332,11 @@ public actor ThemeUpdater {
     /// - Moves and the themes.json write are undone together if either fails, leaving everything as it was.
     ///   Trashing happens only after the records are written; a file that can't be trashed is left in place,
     ///   unrecorded, and is not counted.
+    /// - With `hashesKnown` false (the diff was worked out without tree hashes, so in-place changes couldn't be seen),
+    ///   the records are written but the recorded commit is left as it was, so the next check looks at it again.
     /// - A second `apply` for a theme that is already updating throws `alreadyUpdating`.
     /// - `progress` is told (downloaded, total) after each download.
-    public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme,
+    public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme, hashesKnown: Bool = true,
                       progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> UpdateSummary {
         try Self.check(theme, entry)
         guard !updating.contains(theme.key) else { throw UpdateError.alreadyUpdating }
@@ -455,7 +459,9 @@ public actor ThemeUpdater {
             }
             let final = records
             try ThemesFile.update(root: root, source: theme.source, folder: theme.folder) { m in
-                m.slug = entry.slug; m.commit = entry.commit; m.files = final
+                m.slug = entry.slug
+                if hashesKnown { m.commit = entry.commit }
+                m.files = final
             }
         } catch {
             var undoFailed = false

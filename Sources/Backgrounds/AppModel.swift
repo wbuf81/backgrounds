@@ -216,6 +216,7 @@ struct Toast: Identifiable, Equatable {
                     self.controller.handleLaunchOrWake()
                 }
                 // Uses the catalog Discover has, else the one cached on disk; never fetches one.
+                self.discover.libraryRescanned()
                 self.discover.reconcile()
                 if self.rescanQueued {
                     self.rescanQueued = false

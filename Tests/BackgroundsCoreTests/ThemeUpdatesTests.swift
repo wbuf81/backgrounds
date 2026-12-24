@@ -439,7 +439,8 @@ struct ThemeUpdatesTests {
         #expect(work.recordCommit == ["o/Third"])
         #expect(work.available == ["lasthorizon": UpdateDiff(added: ["backgrounds/BG4.webp"])])
         #expect(work.targets == ["lasthorizon": PlannedUpdate(key: "HANCORE-linux/Last Horizon", entry: lhEntry(),
-                                                               diff: UpdateDiff(added: ["backgrounds/BG4.webp"]))])
+                                                               diff: UpdateDiff(added: ["backgrounds/BG4.webp"]),
+                                                               hashesKnown: true)])
     }
 
     @Test func adoptionNeedsNoHashes() {
@@ -458,6 +459,27 @@ struct ThemeUpdatesTests {
         let fewer = recorded(Array(lhPaths.dropLast()).map { rec($0) })
         let work = UpdateWork(themes: [fewer], links: LibraryLinks(themes: [fewer], catalog: catalog), catalog: catalog, hashes: [:])
         #expect(work.available == ["lasthorizon": UpdateDiff(added: ["backgrounds/BG4.webp"])])
+        // The offer remembers that changed files couldn't be seen.
+        #expect(work.targets["lasthorizon"]?.hashesKnown == false)
+    }
+
+    @Test func anUpdateAppliedWithoutHashesKeepsTheRecordedCommit() async throws {
+        let s = try await installLH()
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths + ["backgrounds/BG5.png"])
+        serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
+        _ = try await ThemeUpdater(root: s.root, http: s.fake, trasher: FakeTrasher())
+            .apply(UpdateDiff(added: ["backgrounds/BG5.png"]), theme: try scanned(s.root), entry: entry, hashesKnown: false)
+        let m = try meta(s.root)
+        #expect(m.files?.contains { $0.path == "backgrounds/BG5.png" && $0.local == "BG5.png" } == true)
+        #expect(m.commit == s.old.commit)
+        // So the next pass looks again: with the tree, an in-place change to BG2 is still found.
+        let t = try scanned(s.root)
+        let catalog = Catalog(generatedAt: nil, themes: [entry])
+        let links = LibraryLinks(themes: [t], catalog: catalog)
+        var hashes = Dictionary(uniqueKeysWithValues: (m.files ?? []).compactMap { f in f.sha.map { (f.path, $0) } })
+        hashes["backgrounds/BG2.png"] = "changed"
+        let work = UpdateWork(themes: [t], links: links, catalog: catalog, hashes: [t.key: hashes])
+        #expect(work.available == ["lasthorizon": UpdateDiff(changed: ["backgrounds/BG2.png"])])
     }
 
     @Test func updateTargetPrefersTheLinkedCopy() {

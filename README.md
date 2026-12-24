@@ -256,7 +256,8 @@ Backgrounds goes online in a few places, and nowhere else:
 - **Checking for theme updates** happens when Backgrounds starts and when the Library rescans, using the saved theme list,
   even if you haven't opened Discover. When a theme you added from Discover has a newer version listed, the app asks
   GitHub (api.github.com) for that theme's file list to see what changed. That's one call per theme (GitHub allows 60 an
-  hour), only for themes added from Discover, and it never contacts the marketplace.
+  hour), tried again at the next Library rescan if it fails, only for themes added from Discover, and it never contacts
+  the marketplace.
 - **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
   so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
 - **Update check**: once a day, one request for this repo's latest release. Nothing about you or your library is sent.

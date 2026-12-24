@@ -30,7 +30,8 @@ import Combine
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var catalog: Catalog? {
         didSet {
-            // Tree hashes and quiet writes are tried at most once per theme per catalog.
+            // Quiet writes are tried at most once per theme per catalog; tree hashes once, or again after a library
+            // rescan if the fetch failed.
             treeAttempts = [:]
             writeAttempts = []
             authors = Set(catalog?.themes.map { $0.author.lowercased() } ?? [])
@@ -105,7 +106,8 @@ import Combine
     var reconciling = false
     /// A reconcile asked for while one runs; it runs once that one ends.
     var reconcileQueued = false
-    /// Tree hashes by lowercased "owner/repo@commit" for the current catalog; nil when the fetch failed.
+    /// Tree hashes by lowercased "owner/repo@commit" for the current catalog; nil when the fetch failed, until the
+    /// next library rescan (see `libraryRescanned`).
     var treeAttempts: [String: [String: String]?] = [:]
     /// "key@commit" of themes adopted or given a new commit for the current catalog, so a write that doesn't take
     /// is never retried in a loop of rescans.

@@ -22,6 +22,12 @@ extension DiscoverModel {
 
     // MARK: Updates
 
+    /// The library was rescanned: tree fetches that failed may be tried again (a login item often starts before the
+    /// network is up). Successful ones are kept for the catalog's lifetime.
+    func libraryRescanned() {
+        treeAttempts = treeAttempts.filter { $0.value != nil }
+    }
+
     /// Relinks the library to the catalog and works out each updatable theme's status: adopts pre-release Discover
     /// themes, quietly records new commits whose wallpapers didn't change, and collects the updates to offer.
     /// Uses the catalog shown, else the one cached on disk, and does nothing without one; it never fetches a catalog.
@@ -130,7 +136,8 @@ extension DiscoverModel {
             }
             self.updateJobs[slug] = .downloading(done: 0, total: Set(diff.added + diff.changed).count)
             do {
-                let summary = try await updater.apply(diff, theme: theme, entry: entry) { done, total in
+                let summary = try await updater.apply(diff, theme: theme, entry: entry,
+                                                      hashesKnown: planned.hashesKnown) { done, total in
                     Task { @MainActor in
                         guard case .downloading = self.updateJobs[slug] else { return }
                         self.updateJobs[slug] = .downloading(done: done, total: total)
