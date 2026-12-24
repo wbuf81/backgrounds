@@ -113,6 +113,19 @@ public enum ThemeUpdates {
     }
 }
 
+/// One update, taken whole: the library theme it applies to, the catalog entry its diff was computed against, and
+/// the diff. Applying a diff with any other entry would record a commit whose changes were never looked at.
+public struct PlannedUpdate: Equatable, Sendable {
+    /// Library theme key.
+    public let key: String
+    public let entry: CatalogTheme
+    public let diff: UpdateDiff
+
+    public init(key: String, entry: CatalogTheme, diff: UpdateDiff) {
+        self.key = key; self.entry = entry; self.diff = diff
+    }
+}
+
 /// What one pass over the library should do: which themes to adopt or quietly move to the new commit, and which
 /// updates to offer. Only themes in `LibraryLinks.updatable` are ever considered.
 public struct UpdateWork: Equatable, Sendable {
@@ -122,8 +135,8 @@ public struct UpdateWork: Equatable, Sendable {
     public var recordCommit: [String] = []
     /// Updates to offer, by catalog slug.
     public var available: [String: UpdateDiff] = [:]
-    /// The library key each offered update applies to, by slug.
-    public var targets: [String: String] = [:]
+    /// Each offered update whole (theme key, catalog entry, diff), by slug.
+    public var targets: [String: PlannedUpdate] = [:]
 
     public init() {}
 
@@ -153,7 +166,7 @@ public struct UpdateWork: Equatable, Sendable {
             case .available(let diff):
                 guard targets[entry.slug] == nil || theme.key == links.keyBySlug[entry.slug] else { continue }
                 available[entry.slug] = diff
-                targets[entry.slug] = theme.key
+                targets[entry.slug] = PlannedUpdate(key: theme.key, entry: entry, diff: diff)
             }
         }
     }

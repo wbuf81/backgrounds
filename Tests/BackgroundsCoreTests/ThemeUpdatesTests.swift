@@ -349,7 +349,8 @@ struct ThemeUpdatesTests {
         #expect(work.adopt == ["o/Other"])
         #expect(work.recordCommit == ["o/Third"])
         #expect(work.available == ["lasthorizon": UpdateDiff(added: ["backgrounds/BG4.webp"])])
-        #expect(work.targets == ["lasthorizon": "HANCORE-linux/Last Horizon"])
+        #expect(work.targets == ["lasthorizon": PlannedUpdate(key: "HANCORE-linux/Last Horizon", entry: lhEntry(),
+                                                               diff: UpdateDiff(added: ["backgrounds/BG4.webp"]))])
     }
 
     @Test func adoptionNeedsNoHashes() {
@@ -376,7 +377,7 @@ struct ThemeUpdatesTests {
         let catalog = Catalog(generatedAt: nil, themes: [lhEntry()])
         let links = LibraryLinks(themes: [b, a], catalog: catalog)
         let work = UpdateWork(themes: [b, a], links: links, catalog: catalog, hashes: [:])
-        #expect(work.targets == ["lasthorizon": links.keyBySlug["lasthorizon"]!])
+        #expect(work.targets["lasthorizon"]?.key == links.keyBySlug["lasthorizon"]!)
         #expect(work.available["lasthorizon"]?.added == lhPaths.sorted())
     }
 

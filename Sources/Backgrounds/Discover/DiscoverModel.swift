@@ -97,8 +97,8 @@ import Combine
     /// "key@commit" of themes adopted or given a new commit for the current catalog, so a write that doesn't take
     /// is never retried in a loop of rescans.
     private var writeAttempts: Set<String> = []
-    /// The library key each update applies to, by slug.
-    private var updateTargets: [String: String] = [:]
+    /// Each offered update whole (theme key, the catalog entry its diff came from, diff), by slug.
+    private var updateTargets: [String: PlannedUpdate] = [:]
 
     init(app: AppModel) {
         self.app = app
@@ -417,7 +417,7 @@ import Combine
     }
 
     /// The library key an update applies to.
-    func updateTarget(_ slug: String) -> String? { updateTargets[slug] }
+    func updateTarget(_ slug: String) -> String? { updateTargets[slug]?.key }
 
     /// True while an update of this theme is waiting or downloading.
     func isUpdating(_ slug: String) -> Bool {
@@ -429,14 +429,16 @@ import Combine
 
     /// Updates the library theme linked to `slug`, after any other download or update. Rescans when done.
     func update(_ slug: String) {
-        guard let app, let diff = updates[slug], let key = updateTargets[slug], !isUpdating(slug) else { return }
+        // The theme, entry and diff were worked out together; a catalog refreshed since then is not mixed in.
+        guard let app, updates[slug] != nil, let planned = updateTargets[slug], !isUpdating(slug) else { return }
+        let diff = planned.diff, entry = planned.entry
         updateJobs[slug] = .queued
         let root = app.root
         serially {
             // Dropped if the library folder changed while this waited.
             let updater = app.updater
-            guard app.root == root, app.themesRoot == root, let theme = app.themes.first(where: { $0.key == key }),
-                  let entry = self.catalog?.theme(slug: slug) else {
+            guard app.root == root, app.themesRoot == root,
+                  let theme = app.themes.first(where: { $0.key == planned.key }) else {
                 self.updateJobs[slug] = nil
                 return
             }
