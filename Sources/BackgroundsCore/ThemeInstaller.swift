@@ -30,9 +30,16 @@ public enum InstallError: Error, Equatable, Sendable {
     case notFound
     case http(Int)
     case network(String)
+    /// The destination ("<source>/<folder>") already holds something the app didn't record for this theme.
+    case alreadyInLibrary(String)
+    /// themes.json exists but isn't a JSON object; nothing was downloaded or written.
+    case themesFileUnreadable
 
     public var message: String {
         switch self {
+        case .alreadyInLibrary(let folder): "A folder named “\(folder)” is already in your library, so nothing was added"
+        case .themesFileUnreadable:
+            "Couldn't read themes.json in your library, so nothing was added. The file was left untouched."
         case .noWallpapers: "No wallpapers in this theme"
         case .rateLimited(let at):
             "GitHub's hourly limit reached" + (at.map { " — try again after \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
@@ -108,7 +115,7 @@ public actor ThemeInstaller {
     public func install(_ remote: RemoteTheme, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> URL {
         let listing = remote.listing
         return try await perform(repo: listing.repo, ref: "HEAD", paths: remote.imagePaths, colorsPath: remote.colorsPath,
-                                 dest: folder(for: listing), progress: progress,
+                                 dest: folder(for: listing), slug: nil, progress: progress,
                                  store: { path, data, staging, _ in
             // A missing or non-image file is skipped.
             guard let data, Self.isImage(data) else { return nil }
@@ -130,7 +137,7 @@ public actor ThemeInstaller {
     @discardableResult
     public func install(_ theme: CatalogTheme, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> URL {
         try await perform(repo: theme.repo, ref: theme.commit, paths: theme.wallpaperPaths, colorsPath: "colors.toml",
-                          dest: folder(for: theme), progress: progress,
+                          dest: folder(for: theme), slug: theme.slug, progress: progress,
                           store: { path, data, staging, records in
             var taken = Set(records.compactMap(\.local))
             guard let local = Self.localName(for: path, taken: taken) else { return nil }
@@ -192,13 +199,16 @@ public actor ThemeInstaller {
     /// What `store` decided about one downloaded path.
     enum Stored { case saved, record(InstalledFile), recordSaved(InstalledFile) }
 
-    /// The shared install: downloads `paths` at `ref` into a staging folder (`store` keeps each file and may add a
-    /// record; nil skips it), moves the result to `dest`, fetches the palette and writes themes.json.
+    /// The shared install: checks that `dest` may be filled and themes.json can be read, downloads `paths` at `ref`
+    /// into a staging folder (`store` keeps each file and may add a record; nil skips it), fetches the palette, checks
+    /// again, moves the result to `dest` and writes themes.json, with no `await` between the last check and the write.
     /// A failed download stops the whole install, so a theme is never added with pictures silently missing.
-    private func perform(repo: GitHubRepo, ref: String, paths: [String], colorsPath: String?, dest: URL,
+    private func perform(repo: GitHubRepo, ref: String, paths: [String], colorsPath: String?, dest: URL, slug: String?,
                          progress: (@Sendable (Int, Int) -> Void)?,
                          store: (String, Data?, URL, [InstalledFile]) throws -> Stored?,
                          meta: (ThemeColors, [InstalledFile]) -> ThemeMeta) async throws -> URL {
+        let source = repo.owner
+        try checkDestination(dest, source: source, slug: slug)
         let fm = FileManager.default
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -222,19 +232,44 @@ public actor ThemeInstaller {
         }
         progress?(paths.count, paths.count)
         guard saved > 0 else { throw InstallError.noWallpapers }
-        try Task.checkCancellation()
-
-        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-        try fm.moveItem(at: staging, to: dest)
 
         var colors = ThemeColors(toml: "")
         if let cp = colorsPath, let data = try? await fetch(Self.rawURL(repo, ref: ref, path: cp)),
            let toml = String(data: data, encoding: .utf8) {
             colors = ThemeColors(toml: toml)
         }
-        try ThemesFile.upsert(root: root, source: repo.owner, folder: dest.lastPathComponent, meta: meta(colors, records))
+        try Task.checkCancellation()
+
+        // The library may have changed while downloading: check again, then move in and record with no `await`.
+        try checkDestination(dest, source: source, slug: slug)
+        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        try fm.moveItem(at: staging, to: dest)
+        try ThemesFile.upsert(root: root, source: source, folder: dest.lastPathComponent, meta: meta(colors, records))
         return dest
+    }
+
+    /// Throws unless the install may fill `dest`: themes.json must be missing or readable
+    /// (`themesFileUnreadable`), and an existing `dest` may hold visible items only when its themes.json entry
+    /// records `slug` and every visible item is a plain file that entry records (`alreadyInLibrary`).
+    /// A folder with nothing visible in it may be used.
+    private func checkDestination(_ dest: URL, source: String, slug: String?) throws {
+        let all = try ThemesFile.readAll(root: root)
+        let folder = dest.lastPathComponent
+        let refuse = InstallError.alreadyInLibrary("\(source)/\(folder)")
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: dest.path, isDirectory: &isDir) else { return }
+        guard isDir.boolValue else { throw refuse }
+        let visible = try fm.contentsOfDirectory(atPath: dest.path).filter { !$0.hasPrefix(".") }
+        guard !visible.isEmpty else { return }
+        let entry = ThemesFile.entry(in: all, source: source, folder: folder)
+        guard let slug, let entry, entry.slug == slug else { throw refuse }
+        let recorded = Set(entry.files?.compactMap(\.local) ?? [])
+        for name in visible {
+            let type = try? fm.attributesOfItem(atPath: dest.appendingPathComponent(name).path)[.type] as? FileAttributeType
+            guard recorded.contains(name), type == .typeRegular else { throw refuse }
+        }
     }
 
     private func fetch(_ url: URL) async throws -> Data { try await githubGET(http, url) }
@@ -281,9 +316,32 @@ public enum ThemesFile {
         }?.key
     }
 
+    /// The whole file: empty when it is missing. Throws `InstallError.themesFileUnreadable` when it exists but can't be
+    /// read or isn't a JSON object, so a caller never mistakes a damaged file for an empty one and writes over it.
+    public static func readAll(root: URL) throws -> [String: Any] {
+        let url = root.appendingPathComponent("themes.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard let data = try? Data(contentsOf: url),
+              let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw InstallError.themesFileUnreadable
+        }
+        return all
+    }
+
+    /// The entry for `folder` under `source` in a file read by `readAll`, decoded; nil when missing or unreadable.
+    static func entry(in all: [String: Any], source: String, folder: String) -> ThemeMeta? {
+        let key = source == "bjarneo" ? normKey(folder) : folder
+        guard let raw = (all[source] as? [String: Any])?[key] as? [String: Any],
+              let data = try? JSONSerialization.data(withJSONObject: raw) else { return nil }
+        return try? JSONDecoder().decode(ThemeMeta.self, from: data)
+    }
+
+    /// Writes `meta` as the entry for `folder`, keeping every other entry. Throws, writing nothing, when the file
+    /// exists but can't be read, or when the source's value isn't an object.
     public static func upsert(root: URL, source: String, folder: String, meta: ThemeMeta) throws {
         let url = root.appendingPathComponent("themes.json")
-        var all = (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        var all = try readAll(root: root)
+        if all[source] != nil && !(all[source] is [String: Any]) { throw InstallError.themesFileUnreadable }
         var bySource = all[source] as? [String: Any] ?? [:]
         let key = source == "bjarneo" ? normKey(folder) : folder
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(meta))

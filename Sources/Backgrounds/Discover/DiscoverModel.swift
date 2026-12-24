@@ -317,6 +317,10 @@ import Combine
     /// In the library, or just added and waiting for the rescan to show it.
     func isInLibrary(_ theme: CatalogTheme) -> Bool { libraryKey(for: theme) != nil || jobs[theme.slug] == .added }
 
+    /// The theme's folder is already in the library with pictures in it, whatever the links say (they can be empty
+    /// before the first scan, or miss a folder themes.json doesn't describe). Reads the disk, so only the theme page asks.
+    func isOnDisk(_ theme: CatalogTheme) -> Bool { app?.installer.isInstalled(theme.listing) ?? false }
+
     /// The library theme linked to this catalog theme, however it was added.
     func libraryKey(for theme: CatalogTheme) -> String? { links.keyBySlug[theme.slug] }
 
@@ -329,9 +333,10 @@ import Combine
         updateJobs = updateJobs.filter { if case .failed = $0.value { false } else { true } }
     }
 
-    /// Downloads the theme's wallpapers at the catalog commit, then rescans the library.
+    /// Downloads the theme's wallpapers at the catalog commit, then rescans the library. Does nothing when the
+    /// theme's folder already holds pictures; the installer also refuses any folder holding files it didn't record.
     func add(_ theme: CatalogTheme) {
-        guard let app, installs[theme.slug] == nil else { return }
+        guard let app, installs[theme.slug] == nil, !isOnDisk(theme) else { return }
         let slug = theme.slug
         jobs[slug] = .queued
         installs[slug] = serially {

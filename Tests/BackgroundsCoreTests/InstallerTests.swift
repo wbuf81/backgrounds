@@ -303,3 +303,117 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     await #expect(throws: InstallError.http(500)) { try await installer.install(t) }
     #expect(!FileManager.default.fileExists(atPath: installer.folder(for: t).path))
 }
+
+// MARK: - Never replacing what the app didn't put there
+
+/// Every file under `dir` with its bytes, hidden ones included.
+private func contents(_ dir: URL) -> [String: Data] {
+    var out: [String: Data] = [:]
+    guard let e = FileManager.default.enumerator(atPath: dir.path) else { return out }
+    for case let rel as String in e {
+        out[rel] = (try? Data(contentsOf: dir.appendingPathComponent(rel))) ?? Data()
+    }
+    return out
+}
+
+@Test func addOntoAFolderWithAnUnrecordedFileThrowsAndChangesNothing() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    writeImage(dir.appendingPathComponent("mine.jpg"), gray: 0.3, type: .jpeg)
+    let before = contents(root)
+    await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
+        try await ThemeInstaller(root: root, http: f).install(t)
+    }
+    #expect(contents(root) == before)
+    #expect(f.requests.isEmpty)
+    #expect(InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon").message.contains("“HANCORE-linux/Last Horizon” is already in your library"))
+}
+
+@Test func addOntoAFolderRecordedForAnotherThemeThrows() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    try await ThemeInstaller(root: root, http: f).install(t)
+    // The same folder, now recorded for a different slug.
+    try ThemesFile.update(root: root, source: "HANCORE-linux", folder: "Last Horizon") { $0.slug = "other" }
+    let before = contents(root)
+    await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
+        try await ThemeInstaller(root: root, http: f).install(t)
+    }
+    #expect(contents(root) == before)
+}
+
+@Test func addOntoAFolderWithAnExtraFileBesideItsRecordsThrows() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let dir = try await ThemeInstaller(root: root, http: f).install(t)
+    writeImage(dir.appendingPathComponent("mine.png"), gray: 0.3)
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("sub"), withIntermediateDirectories: false)
+    let before = contents(root)
+    await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
+        try await ThemeInstaller(root: root, http: f).install(t)
+    }
+    #expect(contents(root) == before)
+}
+
+@Test func linkAddOntoAFolderWithFilesThrows() async throws {
+    let root = tempDir()
+    let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("notes".utf8).write(to: dir.appendingPathComponent("notes.txt"))
+    let installer = ThemeInstaller(root: root, http: lhFake())
+    let remote = try await installer.inspect(ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux"))
+    let before = contents(root)
+    await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) { try await installer.install(remote) }
+    #expect(contents(root) == before)
+}
+
+@Test func addReplacesAFolderHoldingOnlyItsOwnRecordedFiles() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root, http: f)
+    try await installer.install(t)
+    let dir = try await installer.install(t)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 4)
+}
+
+@Test func addUsesAnEmptyExistingFolder() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data().write(to: dir.appendingPathComponent(".DS_Store"))
+    try await ThemeInstaller(root: root, http: f).install(t)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { !$0.hasPrefix(".") }.count == 4)
+}
+
+@Test func unreadableThemesJSONStopsAnAddBeforeAnyDownload() async throws {
+    for bad in [#"{"bjarneo": {"Nord": {"display": "Nord"}}"#, #"{"a": 1 "b": 2}"#, "[1, 2]", "\"text\""] {
+        let t = try lhCatalogTheme()
+        let (f, _) = catalogFake(t)
+        let root = tempDir()
+        let json = root.appendingPathComponent("themes.json")
+        try Data(bad.utf8).write(to: json)
+        await #expect(throws: InstallError.themesFileUnreadable, "\(bad)") { try await ThemeInstaller(root: root, http: f).install(t) }
+        #expect(try Data(contentsOf: json) == Data(bad.utf8))
+        #expect(f.requests.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["themes.json"])
+    }
+    #expect(InstallError.themesFileUnreadable.message.contains("left untouched"))
+}
+
+@Test func upsertRefusesAnUnreadableFileAndWritesNothing() throws {
+    let root = tempDir()
+    let json = root.appendingPathComponent("themes.json")
+    try Data("{ nope".utf8).write(to: json)
+    #expect(throws: InstallError.themesFileUnreadable) {
+        try ThemesFile.upsert(root: root, source: "s", folder: "T",
+                              meta: ThemeMeta(display: "T", light: nil, colors: nil, repo: nil, works: nil))
+    }
+    #expect(try Data(contentsOf: json) == Data("{ nope".utf8))
+}

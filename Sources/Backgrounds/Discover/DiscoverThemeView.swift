@@ -75,7 +75,7 @@ struct DiscoverThemeView: View {
     /// A library copy with an update also gets the Update button, its progress, or its error.
     @ViewBuilder private var addControls: some View {
         HStack(spacing: 10) {
-            if discover.isInLibrary(theme) {
+            if discover.isInLibrary(theme) || discover.isOnDisk(theme) {
                 if discover.updates[theme.slug] != nil {
                     UpdateControls(discover: discover, slug: theme.slug)
                 } else {
