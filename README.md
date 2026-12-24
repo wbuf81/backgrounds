@@ -19,7 +19,7 @@ Backgrounds turns a folder of wallpaper themes into something you can browse. Pi
 built for [Omarchy](https://omarchy.org)-style theme wallpapers, and it includes a browser for the
 [Omarchy theme marketplace](https://themes.omarchy.org). It also works with any folders of images.
 
-It's a small, native SwiftUI app. It has no accounts and no tracking, and it only goes online when you open Discover.
+It's a small, native SwiftUI app. It has no accounts and no tracking, and it only goes online for the few things listed under [Privacy and network](#privacy-and-network).
 
 ## Highlights
 
@@ -37,16 +37,43 @@ stays out of rotation while the rest of the theme keeps playing.
 
 ### 🧭 Discover new themes
 
-Open **Discover** to browse [themes.omarchy.org](https://themes.omarchy.org) inside the app. On any theme, click
-**Add to Backgrounds** and the app downloads its wallpapers, colors and GitHub link straight into your library. It shows up
-in the gallery right away. You can also paste any theme or GitHub link.
+Open **Discover** for a grid of every theme on [themes.omarchy.org](https://themes.omarchy.org), built into the app.
+Each tile shows a preview, the theme's name, author, wallpaper count, ★ stars and colors. Click one to open its page:
+the wallpapers, the author's description, tags, palette and license. Click **Add to Backgrounds** and the app downloads
+its wallpapers, colors and GitHub link straight into your library. It shows up in the gallery right away. Themes you
+already have are marked **In library**. Wallpapers on a theme page load by themselves unless the theme is large, in which
+case a **Load wallpapers** button shows the size first. Click one to see it full screen.
+
+Search with **Search name, artist, tag or color**. You can search by color two ways: type a hex color
+(`#ff8800`, `#f80`, or six digits like `ff8800`) and the closest accent colors come first; or type a color
+name such as `teal`, `violet` or `gray`. **More like this** on a theme page finds themes with a similar accent. The
+**link** button still takes any themes.omarchy.org or GitHub link, for themes the grid doesn't list.
+
+- **Bookmark** a theme (the bookmark on a tile, or on its page) to save it for later. The **Bookmarked** filter shows
+  just those.
+- **Follow** an artist from a theme page, or from a Library theme page's **About** sidebar. New themes from artists you
+  follow get a **NEW** badge, and the **Following** filter shows how many there are. A theme you were already able to see
+  when you followed the artist is never new.
+- **Release alerts** are off by default. Turn on **Notify me about new themes from artists I follow**, in **Settings**
+  or at the top of the Following view, and macOS notifies you when someone you follow publishes. Clicking the notification
+  opens Discover on Following.
+- **Updates** appear for themes you added from Discover. When the artist changes a theme's wallpapers, its tile and its
+  page in the Library show **Update available**. Click **Update** to download the new and changed pictures, or turn on the
+  **Updates Available** filter and click **Update All**. Pictures the artist removed go to the Trash. An update never
+  deletes a picture you added yourself, never undoes **Skip in rotation**, and never touches themes you added any other way.
 
 <img src="docs/images/discover.jpg" alt="The Discover screen showing the Kanso theme on the Omarchy marketplace, with an 'Add to Backgrounds' bar at the bottom" width="100%">
 
 ### 🔎 Sort and filter
 
-Sort by **Recently Added**, **Name**, **Most Wallpapers** or **Author**. Filter to your favorites, what's in rotation,
-what you added from Discover, Dark or Light themes, or any set of authors. Newly added themes get a **NEW** badge.
+In the Library, sort by **Recently Added**, **Name**, **Most Wallpapers** or **Author**. Filter to your favorites, what's
+in rotation, what you added from Discover, Dark or Light themes, or any set of authors. Newly added themes get a **NEW**
+badge.
+
+Discover has its own sort and filters. Sort by **Trending**, **Most Installed**, **Most Stars**, **Newest**,
+**Recently Updated**, **Most Wallpapers** or **Name**. Filter by Dark or Light, **Featured**, **New** (listed in the last
+two weeks), **Updates Available**, **Bookmarked**, **Following**, **In Library** or **Not in Library**, and **Color**.
+Your choices are remembered, and **Clear Filters** resets them.
 
 <table>
   <tr>
@@ -79,7 +106,7 @@ It starts at login, so your desktop keeps changing after a restart.
 - **Shuffle** never repeats a picture until it has shown them all
 - Intervals from **every 5 minutes** to **every day**, or **on login/wake**
 - The window's background is a soft, blurred copy of your current wallpaper
-- Right-click any theme for Show in Finder, Open on GitHub or Move to Trash
+- Right-click any theme to favorite it, add it to or remove it from rotation, rotate only that theme, Show in Finder, Open on GitHub or Move to Trash
 
 <br clear="right">
 
@@ -198,12 +225,12 @@ to a title. `scripts/extract_meta.py` is a one-time helper that built the origin
 
 | Shortcut | Action |
 |---|---|
-| `/` | Search |
+| `/` or `⌘F` | Search (in the Library or Discover) |
 | `Esc` | Clear search, close the viewer, or go back |
 | `←` `→` | Previous / next wallpaper in the viewer |
 | `⌘R` | Rescan the library |
 | `⌘[`, mouse back button, swipe right | Go back |
-| `Return` / `Space` on a focused card | Open the theme / add it to or remove it from rotation |
+| `Return` / `Space` on a focused card | Open the theme / add it to or remove it from rotation (Library). `Return` opens a theme in Discover |
 | `⌘,` | Settings |
 
 Backgrounds works with VoiceOver and respects Reduce Motion.
@@ -211,25 +238,30 @@ Backgrounds works with VoiceOver and respects Reduce Motion.
 ## How it works
 
 - **`Sources/BackgroundsCore`** holds the logic: library scanning, metadata, palette and brightness analysis, thumbnails,
-  the rotation engine and schedule, sorting and filtering, the theme installer and the GitHub repo info cache. It's covered by tests (`swift test`).
-- **`Sources/Backgrounds`** is the SwiftUI/AppKit app: the gallery, theme pages, viewer, Discover, settings, the menu bar
+  the rotation engine and schedule, sorting and filtering, the marketplace catalog, Discover search, the theme installer and updater and the GitHub repo info cache. It's covered by tests (`swift test`).
+- **`Sources/Backgrounds`** is the SwiftUI/AppKit app: the gallery, theme pages, viewer, the native Discover grid and theme pages, settings, the menu bar
   and the `NSWorkspace` wallpaper setter.
 - The app rotates the wallpaper itself rather than using macOS's folder rotation, so it needs to be running. That's why it
   starts at login. macOS applies the wallpaper to the current Space on each display.
 
 ### Privacy and network
 
-Backgrounds goes online in three places, and nowhere else:
+Backgrounds goes online in a few places, and nowhere else:
 
-- **Discover** loads themes.omarchy.org, makes one unauthenticated GitHub API call per theme you open (GitHub allows 60
-  an hour), and downloads wallpapers from raw.githubusercontent.com. Every download is checked to be a real image before
-  it's kept.
+- **Discover** loads the marketplace's theme list from themes.omarchy.org when you open it, and again when you press
+  ↻ and the saved copy is more than six hours old. It downloads preview images and wallpapers from
+  raw.githubusercontent.com, and checks every download is a real image before it keeps it. Adding a theme from the
+  grid makes no GitHub API call. Checking whether a theme you added has changed makes one GitHub API call for each
+  theme whose version changed (GitHub allows 60 an hour), and so does adding a theme from a pasted GitHub link.
 - **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
   so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
 - **Update check**: once a day, one request for this repo's latest release. Nothing about you or your library is sent.
   Turn it off in **Settings → Updates**.
+- **Release alerts**: only if you turn them on. Backgrounds then loads the marketplace's theme list when it starts and
+  every six hours, even when only the menu bar is running. Turn them off and it stops.
 
- Settings stay in the app's preferences, and thumbnails are cached in
+Your bookmarks, the artists you follow and your alert state stay on your Mac, and nothing about you is sent anywhere.
+Settings stay in the app's preferences, and thumbnails and the saved theme list are cached in
 `~/Library/Caches/io.github.wbuf81.Backgrounds`.
 
 Design notes and the original implementation plan are in [`docs/`](docs/).

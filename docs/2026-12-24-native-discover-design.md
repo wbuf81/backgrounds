@@ -1,7 +1,7 @@
 # Native Discover: catalog grid, search, updates, bookmarks and following — design
 
 Date: 2026-12-24
-Status: awaiting approval
+Status: built
 
 ## Intent
 
@@ -205,8 +205,8 @@ Laid out like the Library theme page: pictures on the left, an About sidebar on 
   The comparison is against the records, not against what is on disk, so a picture the user
   deleted does not come back unless the artist changes it. The new commit's paths come from the
   catalog; its hashes come from one GitHub tree API call, made only for updatable themes whose
-  commit changed, and cached per commit. If the wallpapers are identical the new commit is
-  recorded quietly. If the API call fails, only added and removed paths count. *(call)*
+  commit changed, and cached per commit. If the wallpapers are identical and the hashes were fetched, the new commit is
+  recorded quietly. If the API call fails, only added and removed paths count, and a commit that then looks unchanged is not recorded, so the theme is checked again later. *(call)*
 - A Discover theme added before this release has no records. On first sight it is adopted
   quietly, with no update offered: the current catalog commit is recorded, each local file whose
   name matches a catalog wallpaper is hashed and recorded, and catalog wallpapers missing from
@@ -236,8 +236,8 @@ Laid out like the Library theme page: pictures on the left, an About sidebar on 
 - The Bookmarked and Following filters show just those themes and combine with search and the
   other filters.
 - The app keeps two sets of slugs. **Known** is every slug it has seen in the catalog; it is
-  filled on the first catalog load and again whenever an artist is followed, so themes already
-  listed never count as new. A theme by a followed artist that is not in Known is **new from
+  filled on the first catalog load, and following an artist adds that artist's current themes, so themes already
+  listed never count as new and another followed artist's unseen new themes stay new. A theme by a followed artist that is not in Known is **new from
   someone you follow**: it gets a NEW badge and the Following filter shows a count. It joins
   Known, and the badge goes, once the user has opened its page or left the Following view after
   seeing it there. **Announced** is every slug a notification has covered, so the six-hourly
@@ -245,7 +245,7 @@ Laid out like the Library theme page: pictures on the left, an About sidebar on 
 - **Release alerts** are off by default, with a switch in Settings and in the Following view.
   While on, the app refreshes the catalog at launch and every six hours, including when only the
   menu bar is running, and posts one macOS notification when followed artists have published new
-  themes ("2 new themes from HANCORE-linux and 1 other"). Clicking it opens Discover filtered to
+  themes ("2 new themes from HANCORE-linux and TammyX44"; with three or more artists, "… from A and 2 others"). Clicking it opens Discover filtered to
   Following. Turning alerts on asks for notification permission; if it is refused the switch
   turns back off and says why. A failed check is retried within the hour. Unfollowing the last
   artist turns alerts off. *(call: same behaviour as the plugin.)*
