@@ -7,6 +7,12 @@ public struct LibraryLinks: Equatable, Sendable {
     /// Library theme key → catalog slug, for themes the app may update.
     public let updatable: [String: String]
 
+    /// No links, for when there is no catalog.
+    public init() {
+        keyBySlug = [:]
+        updatable = [:]
+    }
+
     /// Each theme links by its recorded slug when the catalog has it, else by repo (compared without case).
     /// When several themes link to one catalog theme, an updatable one wins, then the lowest key.
     public init(themes: [Theme], catalog: Catalog) {
@@ -103,6 +109,52 @@ public enum ThemeUpdates {
                 return InstalledFile(path: path, sha: gitBlobSHA(data), local: local, adopted: true)
             }
             return InstalledFile(path: path, sha: nil, local: nil)
+        }
+    }
+}
+
+/// What one pass over the library should do: which themes to adopt or quietly move to the new commit, and which
+/// updates to offer. Only themes in `LibraryLinks.updatable` are ever considered.
+public struct UpdateWork: Equatable, Sendable {
+    /// Library keys of Discover themes added before records existed.
+    public var adopt: [String] = []
+    /// Library keys whose new commit has the same wallpapers.
+    public var recordCommit: [String] = []
+    /// Updates to offer, by catalog slug.
+    public var available: [String: UpdateDiff] = [:]
+    /// The library key each offered update applies to, by slug.
+    public var targets: [String: String] = [:]
+
+    public init() {}
+
+    /// Updatable themes whose recorded commit differs from the catalog's, ordered by key: the only themes that
+    /// can need any work, and so the only ones worth fetching tree hashes for.
+    public static func stale(themes: [Theme], links: LibraryLinks, catalog: Catalog) -> [(theme: Theme, entry: CatalogTheme)] {
+        themes.sorted { $0.key < $1.key }.compactMap { theme in
+            guard ThemeUpdates.isUpdatable(theme), let slug = links.updatable[theme.key],
+                  let entry = catalog.theme(slug: slug), theme.commit != entry.commit else { return nil }
+            return (theme, entry)
+        }
+    }
+
+    /// Whether a stale theme's status depends on tree hashes. One awaiting adoption has no records to compare.
+    public static func needsHashes(_ theme: Theme) -> Bool { theme.files != nil }
+
+    /// `hashes` is tree hashes by library key; a missing key means they couldn't be fetched. Then only added and
+    /// removed paths count, and a commit that looks unchanged is not recorded, since that would hide a changed file.
+    /// When two library copies have an update for one slug, the one `links.keyBySlug` names wins, else the lowest key.
+    public init(themes: [Theme], links: LibraryLinks, catalog: Catalog, hashes: [String: [String: String]]) {
+        for (theme, entry) in Self.stale(themes: themes, links: links, catalog: catalog) {
+            let treeHashes = hashes[theme.key]
+            switch ThemeUpdates.status(theme: theme, entry: entry, hashes: treeHashes) {
+            case .current: break
+            case .needsAdoption: adopt.append(theme.key)
+            case .commitOnly: if treeHashes != nil { recordCommit.append(theme.key) }
+            case .available(let diff):
+                guard targets[entry.slug] == nil || theme.key == links.keyBySlug[entry.slug] else { continue }
+                available[entry.slug] = diff
+                targets[entry.slug] = theme.key
+            }
         }
     }
 }
@@ -260,7 +312,9 @@ public actor ThemeUpdater {
     ///   Trashing happens only after the records are written; a file that can't be trashed is left in place,
     ///   unrecorded, and is not counted.
     /// - A second `apply` for a theme that is already updating throws `alreadyUpdating`.
-    public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme) async throws -> UpdateSummary {
+    /// - `progress` is told (downloaded, total) after each download.
+    public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme,
+                      progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> UpdateSummary {
         try Self.check(theme, entry)
         guard !updating.contains(theme.key) else { throw UpdateError.alreadyUpdating }
         updating.insert(theme.key)
@@ -293,6 +347,7 @@ public actor ThemeUpdater {
             let staged = staging.appendingPathComponent("new-\(i)")
             try data.write(to: staged)
             fetched[path] = Fetched(sha: gitBlobSHA(data), isImage: ThemeInstaller.isImage(data), staged: staged)
+            progress?(i + 1, fetchPaths.count)
         }
         try Task.checkCancellation()
 

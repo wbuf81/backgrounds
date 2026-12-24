@@ -29,6 +29,8 @@ struct Toast: Identifiable, Equatable {
     private var lastSignature: String?
 
     @Published private(set) var themes: [Theme] = [] { didSet { newKeys = LibraryScanner.newKeys(themes) } }
+    /// The library folder `themes` was scanned from; differs from `root` until a scan of a newly chosen folder ends.
+    private(set) var themesRoot: URL?
     /// Keys of recently added themes (see LibraryScanner.newKeys), recomputed on each scan.
     private(set) var newKeys: Set<String> = []
     @Published private(set) var loaded = false
@@ -58,8 +60,12 @@ struct Toast: Identifiable, Equatable {
         guard let u = update, u.version != UserDefaults.standard.string(forKey: Self.skippedUpdateKey) else { return nil }
         return u
     }
-    /// Downloads marketplace themes into the library folder.
+    /// Downloads marketplace themes into the library folder. One per library folder, made with `updater`.
     private(set) lazy var installer = ThemeInstaller(root: root)
+    /// Updates themes added through Discover. One per library folder, made with `installer`.
+    private(set) lazy var updater = ThemeUpdater(root: root)
+    /// Wallpaper hashes of a theme repo at a commit, from GitHub, cached on disk per commit.
+    let treeHashes = TreeHashes(cacheDir: caches.appendingPathComponent("trees"))
     /// Created the first time Discover opens.
     private(set) lazy var discover = DiscoverModel(app: self)
     /// The marketplace catalog and install counts, cached on disk.
@@ -157,6 +163,8 @@ struct Toast: Identifiable, Equatable {
         root = url
         controller.setRoot(url)
         installer = ThemeInstaller(root: url)
+        updater = ThemeUpdater(root: url)
+        discover.libraryFolderChanged()
         path.removeAll()
         lastSignature = nil
         rescan()
@@ -190,6 +198,7 @@ struct Toast: Identifiable, Equatable {
                 self.rootReadable = readable
                 self.lastScan = Date()
                 if result != self.themes { self.themes = result }
+                self.themesRoot = root
                 self.loaded = true
                 self.controller.update(themes: result)
                 if let key = self.pendingOpenKey, result.contains(where: { $0.key == key }) {
@@ -201,12 +210,28 @@ struct Toast: Identifiable, Equatable {
                     self.didInitialWakeCheck = true
                     self.controller.handleLaunchOrWake()
                 }
+                // Uses the catalog Discover has, else the one cached on disk; never fetches one.
+                self.discover.reconcile()
                 if self.rescanQueued {
                     self.rescanQueued = false
                     self.rescan()
                 }
             }
         }
+    }
+
+    // MARK: Theme updates
+
+    /// True when the cached catalog has an update for this theme. False when no catalog is cached.
+    func updateAvailable(for theme: Theme) -> Bool {
+        guard let slug = discover.links.updatable[theme.key] else { return false }
+        return discover.updates[slug] != nil && discover.updateTarget(slug) == theme.key
+    }
+
+    /// Updates the theme to the cached catalog's commit, if it has an update.
+    func updateTheme(_ theme: Theme) {
+        guard updateAvailable(for: theme), let slug = discover.links.updatable[theme.key] else { return }
+        discover.update(slug)
     }
 
     /// What macOS actually says about the login item (it can need approval in System Settings).

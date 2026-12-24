@@ -28,6 +28,12 @@ struct ThemeDetailView: View {
                             Text("\(t.source) · \(t.wallpapers.count) wallpapers · \(t.isLight ? "Light" : "Dark")\(t.added > .distantPast ? " · Added \(t.added.formatted(date: .abbreviated, time: .omitted))" : "")")
                                 .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.muted)
                             Swatches(colors: t.colors)
+                            if model.updateAvailable(for: t) {
+                                Text("UPDATE AVAILABLE").font(.system(size: 10, weight: .bold)).tracking(0.8)
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(Color(hex: "#9cc4f2"), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            }
                         }
                         if skipped > 0 {
                             HStack(spacing: 8) {
@@ -43,6 +49,9 @@ struct ThemeDetailView: View {
                     }
                     Spacer()
                     HStack(spacing: 8) {
+                        if model.updateAvailable(for: t), let slug = model.discover.links.updatable[t.key] {
+                            UpdateControls(discover: model.discover, slug: slug)
+                        }
                         Button { model.toggleFavorite(t.key) } label: {
                             Image(systemName: fav ? "heart.fill" : "heart")
                                 .foregroundStyle(fav ? Color(hex: "#ff6b81") : Palette.text)

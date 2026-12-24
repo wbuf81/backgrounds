@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import BackgroundsCore
 
@@ -313,6 +314,72 @@ struct ThemeUpdatesTests {
         #expect(s.fake.requests.count == s.requestsAfterInstall)
     }
 
+    // MARK: Reconcile decisions
+
+    @Test func workTouchesOnlyUpdatableThemes() {
+        // A hand-added copy of the same repo, at an old commit, with no records: never adopted, never offered.
+        let hand = lib("x/Last Horizon", repo: lhRepo, commit: oldCommit)
+        let bjarneo = lib("bjarneo/Last Horizon", repo: lhRepo, slug: "lasthorizon", discover: true)
+        let catalog = Catalog(generatedAt: nil, themes: [lhEntry()])
+        let themes = [hand, bjarneo]
+        let links = LibraryLinks(themes: themes, catalog: catalog)
+        #expect(UpdateWork.stale(themes: themes, links: links, catalog: catalog).isEmpty)
+        #expect(UpdateWork(themes: themes, links: links, catalog: catalog, hashes: [:]) == UpdateWork())
+    }
+
+    @Test func workSortsThemesByStatus() {
+        let other = ct("other", repo: GitHubRepo(owner: "o", name: "other"), commit: newCommit, paths: ["backgrounds/a.png"])
+        let third = ct("third", repo: GitHubRepo(owner: "o", name: "third"), commit: newCommit, paths: ["backgrounds/b.png"])
+        let fourth = ct("fourth", repo: GitHubRepo(owner: "o", name: "fourth"), commit: newCommit, paths: ["backgrounds/c.png"])
+        let catalog = Catalog(generatedAt: nil, themes: [lhEntry(), other, third, fourth])
+        // Needs adoption: Discover theme, no records.
+        let adopt = lib("o/Other", slug: "other", discover: true)
+        // Commit only: new commit, same wallpapers and hashes.
+        let quiet = lib("o/Third", slug: "third", commit: oldCommit, files: [rec("backgrounds/b.png", sha: "h")])
+        // Current: already at the catalog commit.
+        let current = lib("o/Fourth", slug: "fourth", commit: newCommit, files: [rec("backgrounds/c.png")])
+        // Available: one wallpaper added upstream.
+        let available = recorded(Array(lhPaths.dropLast()).map { rec($0) })
+        let themes = [adopt, quiet, current, available]
+        let links = LibraryLinks(themes: themes, catalog: catalog)
+        #expect(Set(UpdateWork.stale(themes: themes, links: links, catalog: catalog).map(\.theme.key))
+                == ["o/Other", "o/Third", "HANCORE-linux/Last Horizon"])
+        let work = UpdateWork(themes: themes, links: links, catalog: catalog,
+                              hashes: ["o/Third": ["backgrounds/b.png": "h"], "HANCORE-linux/Last Horizon": [:]])
+        #expect(work.adopt == ["o/Other"])
+        #expect(work.recordCommit == ["o/Third"])
+        #expect(work.available == ["lasthorizon": UpdateDiff(added: ["backgrounds/BG4.webp"])])
+        #expect(work.targets == ["lasthorizon": "HANCORE-linux/Last Horizon"])
+    }
+
+    @Test func adoptionNeedsNoHashes() {
+        let t = lib("o/Other", slug: "other", discover: true)
+        #expect(!UpdateWork.needsHashes(t))
+        #expect(UpdateWork.needsHashes(recorded([rec("backgrounds/BG1.jpeg")])))
+    }
+
+    @Test func missingHashesNeverRecordTheCommitQuietly() {
+        // Without the tree, a changed file can't be seen, so the new commit isn't recorded (it would hide the change).
+        let t = recorded(lhPaths.map { rec($0) })
+        let catalog = Catalog(generatedAt: nil, themes: [lhEntry()])
+        let links = LibraryLinks(themes: [t], catalog: catalog)
+        #expect(UpdateWork(themes: [t], links: links, catalog: catalog, hashes: [:]) == UpdateWork())
+        // Added and removed paths still count without it.
+        let fewer = recorded(Array(lhPaths.dropLast()).map { rec($0) })
+        let work = UpdateWork(themes: [fewer], links: LibraryLinks(themes: [fewer], catalog: catalog), catalog: catalog, hashes: [:])
+        #expect(work.available == ["lasthorizon": UpdateDiff(added: ["backgrounds/BG4.webp"])])
+    }
+
+    @Test func updateTargetPrefersTheLinkedCopy() {
+        let a = lib("a/LH", repo: lhRepo, slug: "lasthorizon", discover: true, commit: oldCommit, files: [])
+        let b = lib("b/LH", repo: lhRepo, slug: "lasthorizon", discover: true, commit: oldCommit, files: [])
+        let catalog = Catalog(generatedAt: nil, themes: [lhEntry()])
+        let links = LibraryLinks(themes: [b, a], catalog: catalog)
+        let work = UpdateWork(themes: [b, a], links: links, catalog: catalog, hashes: [:])
+        #expect(work.targets == ["lasthorizon": links.keyBySlug["lasthorizon"]!])
+        #expect(work.available["lasthorizon"]?.added == lhPaths.sorted())
+    }
+
     // MARK: Applying
 
     @Test func addsNewFile() async throws {
@@ -329,6 +396,18 @@ struct ThemeUpdatesTests {
         #expect(m.files?.first { $0.path == "backgrounds/BG5.png" }
                 == InstalledFile(path: "backgrounds/BG5.png", sha: gitBlobSHA(bytes), local: "BG5.png"))
         #expect(m.files?.count == 5)
+    }
+
+    @Test func reportsDownloadProgress() async throws {
+        let s = try await installLH()
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths + ["backgrounds/BG5.png", "backgrounds/BG6.png"])
+        serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
+        serve(s.fake, entry, "backgrounds/BG6.png", imageData(gray: 0.9))
+        let seen = Mutex<[[Int]]>([])
+        _ = try await ThemeUpdater(root: s.root, http: s.fake, trasher: FakeTrasher())
+            .apply(UpdateDiff(added: ["backgrounds/BG5.png", "backgrounds/BG6.png"]), theme: try scanned(s.root),
+                   entry: entry) { done, total in seen.withLock { $0.append([done, total]) } }
+        #expect(seen.withLock { $0 } == [[1, 2], [2, 2]])
     }
 
     @Test func replacesChangedFileInPlace() async throws {

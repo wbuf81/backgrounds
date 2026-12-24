@@ -293,6 +293,8 @@ private struct DiscoverControls: View {
             Divider()
             Toggle(isOn: o.featuredOnly) { Label("Featured", systemImage: "star") }
             Toggle(isOn: o.newOnly) { Label("New", systemImage: "sparkles") }
+            Toggle(isOn: o.updatesOnly) { Label("Updates Available", systemImage: "arrow.triangle.2.circlepath") }
+            Toggle(isOn: o.bookmarkedOnly) { Label("Bookmarked", systemImage: "bookmark") }
             Divider()
             Picker("Library", selection: o.presence) {
                 Text("In Library or Not").tag(LibraryPresence.any)

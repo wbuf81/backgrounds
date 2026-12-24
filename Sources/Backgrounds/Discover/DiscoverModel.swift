@@ -2,11 +2,16 @@ import AppKit
 import BackgroundsCore
 import Combine
 
-/// Drives the Discover screen: the marketplace catalog, the grid → theme page path, and downloads.
+/// Drives the Discover screen: the marketplace catalog, the grid → theme page path, downloads, updates and bookmarks.
+/// Every change to the library folder (installs, adoption, commit records, updates) runs through one queue, one at
+/// a time, so `themes.json` never has two writers.
 @MainActor final class DiscoverModel: ObservableObject {
     enum Phase: Equatable { case loading, ready, failed(String), needsAppUpdate }
-    /// `added` lasts from the end of the download until the library rescan shows the theme.
-    enum Job: Equatable { case downloading(done: Int, total: Int), added, failed(String) }
+    /// `queued` waits for another download or update to finish. `added` lasts from the end of the download until
+    /// the library rescan shows the theme.
+    enum Job: Equatable { case queued, downloading(done: Int, total: Int), added, failed(String) }
+    /// An update of a library theme, by slug. It ends (nil) when the update succeeds.
+    enum UpdateJob: Equatable { case queued, downloading(done: Int, total: Int), failed(String) }
     /// The link box's add flow, for GitHub repos the catalog doesn't list.
     enum LinkState: Equatable {
         case idle
@@ -23,16 +28,34 @@ import Combine
     static let autoLoadBytes = 40_000_000
 
     @Published private(set) var phase: Phase = .loading
-    @Published private(set) var catalog: Catalog?
-    @Published private(set) var metrics: [String: InstallMetrics] = [:]
+    @Published private(set) var catalog: Catalog? {
+        didSet {
+            // Tree hashes and quiet writes are tried at most once per theme per catalog.
+            treeAttempts = [:]
+            writeAttempts = []
+            refilter()
+        }
+    }
+    @Published private(set) var metrics: [String: InstallMetrics] = [:] { didSet { refilter() } }
     /// "Couldn't refresh…" while an older cached catalog is shown.
     @Published private(set) var notice: String?
     /// True while the catalog is being fetched (the Refresh button spins).
     @Published private(set) var loading = false
     /// Search text. Not remembered between launches, and separate from the Library's.
-    @Published var query = ""
+    @Published var query = "" { didSet { refilter() } }
     /// Sort and filters, remembered between launches.
-    @Published var options: DiscoverOptions { didSet { settings.discoverOptions = options } }
+    @Published var options: DiscoverOptions {
+        didSet {
+            settings.discoverOptions = options
+            refilter()
+        }
+    }
+    /// The themes shown in the grid, searched, filtered and sorted. Recomputed only when something it depends on changes.
+    @Published private(set) var visible: [CatalogTheme] = []
+    /// What filters and sorts need to know about the library and the marketplace, as of the last recompute.
+    private(set) var context = DiscoverContext()
+    /// How many catalog themes are bookmarked (bookmarks of themes that left the catalog don't count).
+    private(set) var bookmarkedCount = 0
     /// Bumped to scroll the grid back to the top.
     @Published private(set) var scrollToTop = 0
     /// [] = grid, [slug] = theme page.
@@ -42,8 +65,19 @@ import Combine
     /// The full-screen viewer over a theme page.
     @Published var viewer: RemoteViewerState?
     @Published private(set) var linkState: LinkState = .idle
-    /// Library theme keys by lowercased "owner/repo", rebuilt when the library changes.
-    @Published private var libraryRepos: [String: String] = [:]
+    /// Which library themes are which catalog themes. Empty until a catalog is loaded or cached.
+    @Published private(set) var links = LibraryLinks() { didSet { refilter() } }
+    /// Updates the cached catalog offers, by slug.
+    @Published private(set) var updates: [String: UpdateDiff] = [:] { didSet { refilter() } }
+    /// Updates queued, running or failed, by slug.
+    @Published private(set) var updateJobs: [String: UpdateJob] = [:]
+    /// Bookmarks, saved on change.
+    @Published private(set) var follow: FollowState {
+        didSet {
+            settings.follow = follow
+            refilter()
+        }
+    }
 
     private weak var app: AppModel?
     private let settings = SettingsStore(defaults: .standard)
@@ -53,33 +87,43 @@ import Combine
     private var subscriptions: Set<AnyCancellable> = []
     private var linkCheck: Task<Void, Never>?
     private var linkInstall: Task<Void, Never>?
+    /// The last job queued to change the library folder; each new one waits for it.
+    private var lastWrite: Task<Void, Never>?
+    private var reconciling = false
+    /// A reconcile asked for while one runs; it runs once that one ends.
+    private var reconcileQueued = false
+    /// Tree hashes by lowercased "owner/repo@commit" for the current catalog; nil when the fetch failed.
+    private var treeAttempts: [String: [String: String]?] = [:]
+    /// "key@commit" of themes adopted or given a new commit for the current catalog, so a write that doesn't take
+    /// is never retried in a loop of rescans.
+    private var writeAttempts: Set<String> = []
+    /// The library key each update applies to, by slug.
+    private var updateTargets: [String: String] = [:]
 
     init(app: AppModel) {
         self.app = app
         options = settings.discoverOptions
-        app.$themes
-            .map { themes in
-                var index: [String: String] = [:]
-                for t in themes {
-                    guard let url = t.repo, let repo = GitHubRepo.parse(url.absoluteString) else { continue }
-                    index[Self.repoKey(repo)] = index[Self.repoKey(repo)] ?? t.key
-                }
-                return index
-            }
-            .removeDuplicates()
-            .sink { [weak self] in self?.libraryChanged($0) }
+        follow = settings.follow
+        // Library cards and theme pages show "Update available" from these.
+        $links.removeDuplicates().dropFirst()
+            .sink { [weak app] _ in app?.objectWillChange.send() }
+            .store(in: &subscriptions)
+        $updates.removeDuplicates().dropFirst()
+            .sink { [weak app] _ in app?.objectWillChange.send() }
             .store(in: &subscriptions)
     }
 
-    /// The themes shown in the grid, searched, filtered and sorted.
-    var visible: [CatalogTheme] { options.apply(to: catalog?.themes ?? [], query: query, context: context) }
-
-    /// What filters and sorts need to know about the library and the marketplace.
-    var context: DiscoverContext {
+    private func refilter() {
         var c = DiscoverContext()
-        c.inLibrary = Set((catalog?.themes ?? []).filter(isInLibrary).map(\.slug))
+        c.inLibrary = Set(links.keyBySlug.keys)
+        c.updates = Set(updates.keys)
+        c.bookmarks = follow.bookmarks
         c.metrics = metrics
-        return c
+        context = c
+        let themes = catalog?.themes ?? []
+        bookmarkedCount = follow.bookmarks.isEmpty ? 0 : themes.count { follow.bookmarks.contains($0.slug) }
+        let kept = options.apply(to: themes, query: query, context: c)
+        if kept != visible { visible = kept }
     }
 
     /// True when a search or any filter narrows the grid.
@@ -137,20 +181,24 @@ import Combine
         loadTask = Task {
             if catalog == nil {
                 // Show the cached copy straight away while a stale one refreshes.
-                let cached = await store.cached()
-                if let c = cached.catalog, catalog == nil {
-                    catalog = c
-                    metrics = cached.metrics
-                    phase = .ready
-                }
+                showCached(await store.cached())
             }
             let result = await store.load(force: force)
             apply(result)
+            reconcile()
             // A failed refresh leaves the cached copy up; reopening Discover should try again.
             if result.error == nil { lastLoaded = Date() }
             loadTask = nil
             loading = false
         }
+    }
+
+    /// Shows a cached catalog if none is shown yet.
+    private func showCached(_ cached: CatalogLoad) {
+        guard let c = cached.catalog, catalog == nil else { return }
+        catalog = c
+        metrics = cached.metrics
+        phase = .ready
     }
 
     private func apply(_ result: CatalogLoad) {
@@ -209,44 +257,69 @@ import Combine
 
     // MARK: Library
 
-    private func libraryChanged(_ repos: [String: String]) {
-        libraryRepos = repos
+    private func setLinks(_ new: LibraryLinks) {
+        if new != links { links = new }
         // An added theme hands over from "added" to the library once the rescan shows it.
-        for (slug, job) in jobs where job == .added {
-            if let t = catalog?.theme(slug: slug), libraryKey(for: t) != nil { jobs[slug] = nil }
-        }
+        for (slug, job) in jobs where job == .added && links.keyBySlug[slug] != nil { jobs[slug] = nil }
     }
 
     /// In the library, or just added and waiting for the rescan to show it.
     func isInLibrary(_ theme: CatalogTheme) -> Bool { libraryKey(for: theme) != nil || jobs[theme.slug] == .added }
 
-    private static func repoKey(_ repo: GitHubRepo) -> String { "\(repo.owner)/\(repo.name)".lowercased() }
+    /// The library theme linked to this catalog theme, however it was added.
+    func libraryKey(for theme: CatalogTheme) -> String? { links.keyBySlug[theme.slug] }
 
-    /// The library theme from the same GitHub repo, however it was added.
-    func libraryKey(for theme: CatalogTheme) -> String? { libraryRepos[Self.repoKey(theme.repo)] }
+    /// The library folder moved: what was known about the old one no longer applies.
+    func libraryFolderChanged() {
+        links = LibraryLinks()
+        updates = [:]
+        updateTargets = [:]
+        writeAttempts = []
+        updateJobs = updateJobs.filter { if case .failed = $0.value { false } else { true } }
+    }
+
+    /// Runs `work` once every job queued before it has finished. Installs, adoption, commit records and updates
+    /// all go through here, so only one of them writes to the library at a time.
+    @discardableResult
+    private func serially<T: Sendable>(_ work: @escaping @MainActor () async -> T) -> Task<T, Never> {
+        let previous = lastWrite
+        let task = Task { @MainActor in
+            await previous?.value
+            return await work()
+        }
+        lastWrite = Task { _ = await task.value }
+        return task
+    }
+
+    private static func message(_ error: Error) -> String {
+        (error as? UpdateError)?.message ?? (error as? InstallError)?.message ?? error.localizedDescription
+    }
 
     /// Downloads the theme's wallpapers at the catalog commit, then rescans the library.
     func add(_ theme: CatalogTheme) {
         guard let app, installs[theme.slug] == nil else { return }
         let slug = theme.slug
-        jobs[slug] = .downloading(done: 0, total: theme.wallpaperPaths.count)
-        let installer = app.installer
-        installs[slug] = Task {
+        jobs[slug] = .queued
+        installs[slug] = serially {
+            // The folder may have changed while this waited.
+            let installer = app.installer
             do {
+                try Task.checkCancellation()
+                self.jobs[slug] = .downloading(done: 0, total: theme.wallpaperPaths.count)
                 try await installer.install(theme) { done, total in
                     Task { @MainActor in
                         guard case .downloading = self.jobs[slug] else { return }
                         self.jobs[slug] = .downloading(done: done, total: total)
                     }
                 }
-                jobs[slug] = .added
+                self.jobs[slug] = .added
                 app.rescan()
             } catch is CancellationError {
-                jobs[slug] = nil
+                self.jobs[slug] = nil
             } catch {
-                jobs[slug] = .failed((error as? InstallError)?.message ?? error.localizedDescription)
+                self.jobs[slug] = .failed(Self.message(error))
             }
-            installs[slug] = nil
+            self.installs[slug] = nil
         }
     }
 
@@ -260,6 +333,157 @@ import Combine
             ?? "\(theme.repo.owner)/\(app.installer.folder(for: theme).lastPathComponent)"
         app.open(themeKey: key)
     }
+
+    // MARK: Updates
+
+    /// Relinks the library to the catalog and works out each updatable theme's status: adopts pre-release Discover
+    /// themes, quietly records new commits whose wallpapers didn't change, and collects the updates to offer.
+    /// Uses the catalog shown, else the one cached on disk, and does nothing without one; it never fetches a catalog.
+    /// A call while one runs is folded into one more run once it ends.
+    func reconcile() {
+        guard !reconciling else { reconcileQueued = true; return }
+        reconciling = true
+        Task {
+            await runReconcile()
+            reconciling = false
+            if reconcileQueued {
+                reconcileQueued = false
+                reconcile()
+            }
+        }
+    }
+
+    private func runReconcile() async {
+        guard let app else { return }
+        if catalog == nil { showCached(await app.catalogStore.cached()) }
+        guard let catalog else { return }
+        // Until a newly chosen folder has been scanned, the themes belong to the old one. Its scan reconciles.
+        let root = app.root
+        guard app.themesRoot == root else { return }
+        let themes = app.themes
+        let links = await Task.detached(priority: .utility) { LibraryLinks(themes: themes, catalog: catalog) }.value
+        guard catalog == self.catalog else { reconcileQueued = true; return }
+        setLinks(links)
+
+        // Tree hashes only for updatable themes whose commit changed and that have records to compare,
+        // at most once per repo and commit for this catalog. A failure counts as no hashes.
+        var hashes: [String: [String: String]] = [:]
+        for (theme, entry) in UpdateWork.stale(themes: themes, links: links, catalog: catalog)
+        where UpdateWork.needsHashes(theme) {
+            let id = "\(entry.repo.owner)/\(entry.repo.name)@\(entry.commit)".lowercased()
+            let tree: [String: String]?
+            if let tried = treeAttempts[id] {
+                tree = tried
+            } else {
+                tree = try? await app.treeHashes.hashes(repo: entry.repo, commit: entry.commit)
+                treeAttempts[id] = .some(tree)
+            }
+            if let tree { hashes[theme.key] = tree }
+        }
+        // The catalog or library changed while hashes were fetched: start over with the new one.
+        guard catalog == self.catalog, themes == app.themes, app.root == root else { reconcileQueued = true; return }
+
+        let work = UpdateWork(themes: themes, links: links, catalog: catalog, hashes: hashes)
+        if work.available != updates { updates = work.available }
+        updateTargets = work.targets
+        // A failed update stays shown only while its update is still on offer.
+        for (slug, job) in updateJobs where updates[slug] == nil { if case .failed = job { updateJobs[slug] = nil } }
+
+        let byKey = Dictionary(themes.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let writes: [(theme: Theme, entry: CatalogTheme, adopt: Bool)] =
+            (work.adopt.map { ($0, true) } + work.recordCommit.map { ($0, false) }).compactMap { key, adopt in
+                guard let theme = byKey[key], let slug = links.updatable[key], let entry = catalog.theme(slug: slug),
+                      writeAttempts.insert("\(key)@\(entry.commit)").inserted else { return nil }
+                return (theme, entry, adopt)
+            }
+        guard !writes.isEmpty else { return }
+        let wrote = await serially {
+            guard app.root == root else { return false }
+            let updater = app.updater
+            var any = false
+            for w in writes {
+                do {
+                    if w.adopt { try await updater.adopt(theme: w.theme, entry: w.entry) }
+                    else { try await updater.recordCommit(theme: w.theme, entry: w.entry) }
+                    any = true
+                } catch {
+                    NSLog("Backgrounds: couldn't record \(w.theme.key) at \(w.entry.commit): \(error)")
+                }
+            }
+            return any
+        }.value
+        // One rescan for all of them. The reconcile it triggers finds nothing left to write, so it stops there.
+        if wrote { app.rescan() }
+    }
+
+    /// The library key an update applies to.
+    func updateTarget(_ slug: String) -> String? { updateTargets[slug] }
+
+    /// True while an update of this theme is waiting or downloading.
+    func isUpdating(_ slug: String) -> Bool {
+        switch updateJobs[slug] {
+        case .queued?, .downloading?: true
+        default: false
+        }
+    }
+
+    /// Updates the library theme linked to `slug`, after any other download or update. Rescans when done.
+    func update(_ slug: String) {
+        guard let app, let diff = updates[slug], let key = updateTargets[slug], !isUpdating(slug) else { return }
+        updateJobs[slug] = .queued
+        let root = app.root
+        serially {
+            // Dropped if the library folder changed while this waited.
+            let updater = app.updater
+            guard app.root == root, app.themesRoot == root, let theme = app.themes.first(where: { $0.key == key }),
+                  let entry = self.catalog?.theme(slug: slug) else {
+                self.updateJobs[slug] = nil
+                return
+            }
+            self.updateJobs[slug] = .downloading(done: 0, total: Set(diff.added + diff.changed).count)
+            do {
+                let summary = try await updater.apply(diff, theme: theme, entry: entry) { done, total in
+                    Task { @MainActor in
+                        guard case .downloading = self.updateJobs[slug] else { return }
+                        self.updateJobs[slug] = .downloading(done: done, total: total)
+                    }
+                }
+                self.updateJobs[slug] = nil
+                self.updates[slug] = nil
+                app.rescan()
+                app.show(Toast(message: Self.updatedMessage(theme.name, summary)))
+            } catch UpdateError.alreadyUpdating {
+                // Another run of this update is under way; it reports for both.
+                self.updateJobs[slug] = nil
+            } catch {
+                self.updateJobs[slug] = .failed(Self.message(error))
+            }
+        }
+    }
+
+    /// Updates every theme in the grid that has one, one at a time.
+    func updateAll() {
+        for t in visible where updates[t.slug] != nil { update(t.slug) }
+    }
+
+    /// True when some theme in the grid has an update that isn't already running.
+    var canUpdateAll: Bool { visible.contains { updates[$0.slug] != nil && !isUpdating($0.slug) } }
+
+    /// "3 new, 1 removed".
+    static func diffText(_ diff: UpdateDiff) -> String {
+        UpdateSummary(added: diff.added.count, changed: diff.changed.count, removed: diff.removed.count).message
+    }
+
+    static func updatedMessage(_ name: String, _ summary: UpdateSummary) -> String {
+        summary.added + summary.changed + summary.removed == 0
+            ? "\(name) is up to date" : "\(name) updated: \(summary.message)"
+    }
+
+    // MARK: Bookmarks
+
+    func isBookmarked(_ slug: String) -> Bool { follow.bookmarks.contains(slug) }
+
+    func toggleBookmark(_ slug: String) { follow.toggleBookmark(slug) }
 
     // MARK: Link box
 
@@ -322,21 +546,22 @@ import Combine
         let listing = remote.listing
         linkCheck?.cancel()
         linkState = .installing(listing, done: 0, total: remote.imagePaths.count)
-        linkInstall = Task {
+        linkInstall = serially {
             do {
+                try Task.checkCancellation()
                 try await app.installer.install(remote) { done, total in
                     Task { @MainActor in
                         if case .installing = self.linkState { self.linkState = .installing(listing, done: done, total: total) }
                     }
                 }
-                linkState = .installed(listing)
+                self.linkState = .installed(listing)
                 app.rescan()
             } catch is CancellationError {
-                linkState = .ready(remote)
+                self.linkState = .ready(remote)
             } catch {
-                linkState = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription)
+                self.linkState = .failed(listing, Self.message(error))
             }
-            linkInstall = nil
+            self.linkInstall = nil
         }
     }
 

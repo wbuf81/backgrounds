@@ -54,16 +54,24 @@ struct DiscoverView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 Color.clear.frame(height: 0).id(Self.top)
+                if discover.options.updatesOnly && !themes.isEmpty { updateAllBar }
                 if themes.isEmpty {
-                    noMatches.padding(.vertical, 90)
+                    if discover.options.bookmarkedOnly && discover.bookmarkedCount == 0 {
+                        noBookmarks.padding(.vertical, 90)
+                    } else {
+                        noMatches.padding(.vertical, 90)
+                    }
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
                         ForEach(themes) { t in
                             DiscoverCard(theme: t, inLibrary: discover.isInLibrary(t),
-                                         onOpen: { discover.open(t.slug) })
+                                         hasUpdate: discover.updates[t.slug] != nil,
+                                         bookmarked: discover.isBookmarked(t.slug),
+                                         onOpen: { discover.open(t.slug) },
+                                         onBookmark: { discover.toggleBookmark(t.slug) })
                         }
                     }
-                    .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 40)
+                    .padding(.horizontal, 32).padding(.top, discover.options.updatesOnly ? 0 : 18).padding(.bottom, 40)
                     .frame(maxWidth: 1680)
                     .frame(maxWidth: .infinity)
                 }
@@ -86,6 +94,26 @@ struct DiscoverView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Above the grid while the Updates Available filter is on.
+    private var updateAllBar: some View {
+        HStack {
+            Spacer()
+            Button { discover.updateAll() } label: { Label("Update All", systemImage: "arrow.triangle.2.circlepath") }
+                .buttonStyle(PanelButtonStyle(primary: true))
+                .disabled(!discover.canUpdateAll)
+                .help("Update these themes one at a time")
+        }
+        .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 14)
+        .frame(maxWidth: 1680)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var noBookmarks: some View {
+        Text("No bookmarks yet. Click the bookmark on a theme to save it for later.")
+            .font(.system(size: 14)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
     }
 
     private var browserButton: some View {

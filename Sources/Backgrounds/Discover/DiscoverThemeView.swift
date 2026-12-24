@@ -57,17 +57,37 @@ struct DiscoverThemeView: View {
             }
             Spacer()
             addControls
+            bookmarkButton
         }
     }
 
+    private var bookmarkButton: some View {
+        let on = discover.isBookmarked(theme.slug)
+        return Button { discover.toggleBookmark(theme.slug) } label: {
+            Image(systemName: on ? "bookmark.fill" : "bookmark")
+        }
+        .buttonStyle(PanelButtonStyle())
+        .help(on ? "Remove bookmark" : "Bookmark this theme for later")
+        .accessibilityLabel(on ? "Remove bookmark" : "Bookmark")
+    }
+
     /// Add to Backgrounds → progress with Cancel → In your library · Show (or the error with Try Again).
+    /// A library copy with an update also gets the Update button, its progress, or its error.
     @ViewBuilder private var addControls: some View {
         HStack(spacing: 10) {
             if discover.isInLibrary(theme) {
-                Label("In your library", systemImage: "checkmark.circle.fill").foregroundStyle(Color(hex: "#8fd19e"))
+                if discover.updates[theme.slug] != nil {
+                    UpdateControls(discover: discover, slug: theme.slug)
+                } else {
+                    Label("In your library", systemImage: "checkmark.circle.fill").foregroundStyle(Color(hex: "#8fd19e"))
+                }
                 Button("Show") { discover.showInLibrary(theme) }.buttonStyle(PanelButtonStyle())
             } else {
                 switch discover.jobs[theme.slug] {
+                case .queued:
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for another download…").foregroundStyle(Palette.muted)
+                    Button("Cancel") { discover.cancel(theme.slug) }.buttonStyle(PanelButtonStyle())
                 case .downloading(let done, let total):
                     ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 140)
                     Text("Downloading \(min(done + 1, total)) of \(total)…").monospacedDigit().foregroundStyle(Palette.muted)
@@ -264,6 +284,44 @@ struct DiscoverThemeView: View {
         .frame(height: 560)
         .blur(radius: 40)
         .allowsHitTesting(false)
+    }
+}
+
+/// A theme's update: what it changes and an Update button, then its progress, or its error with Try Again.
+/// Shared by the Discover theme page and the Library theme page.
+struct UpdateControls: View {
+    @ObservedObject var discover: DiscoverModel
+    let slug: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            switch discover.updateJobs[slug] {
+            case .queued:
+                ProgressView().controlSize(.small)
+                Text("Waiting to update…").foregroundStyle(Palette.muted)
+            case .downloading(let done, let total):
+                ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 140)
+                Text(total == 0 ? "Updating…" : "Downloading \(min(done + 1, total)) of \(total)…")
+                    .monospacedDigit().foregroundStyle(Palette.muted)
+            case .failed(let message):
+                // Shown whole: a failed rollback says where the original pictures are.
+                Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: "#e5b567"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 380, alignment: .leading)
+                    .textSelection(.enabled)
+                Button("Try Again") { discover.update(slug) }.buttonStyle(PanelButtonStyle())
+            case nil:
+                if let diff = discover.updates[slug] {
+                    Text(DiscoverModel.diffText(diff)).monospacedDigit().foregroundStyle(Palette.muted)
+                    Button { discover.update(slug) } label: {
+                        Label("Update", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(PanelButtonStyle(primary: true))
+                    .help("Download this theme's new and changed wallpapers. Pictures you added yourself are left alone")
+                }
+            }
+        }
+        .font(.system(size: 13))
     }
 }
 

@@ -33,6 +33,7 @@ public final class SettingsStore: @unchecked Sendable {
     static let favoritesKey = "library.favorites"
     static let browseKey = "library.browse"
     static let discoverKey = "discover.browse"
+    static let followKey = "discover.follow"
 
     public init(defaults: UserDefaults) { self.defaults = defaults }
 
@@ -62,6 +63,12 @@ public final class SettingsStore: @unchecked Sendable {
     public var discoverOptions: DiscoverOptions {
         get { read(Self.discoverKey) ?? DiscoverOptions() }
         set { write(newValue, Self.discoverKey) }
+    }
+
+    /// Discover bookmarks.
+    public var follow: FollowState {
+        get { read(Self.followKey) ?? FollowState() }
+        set { write(newValue, Self.followKey) }
     }
 
     private func read<T: Decodable>(_ key: String) -> T? {

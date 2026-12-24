@@ -34,7 +34,7 @@ struct ThemeCard: View {
             .padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 15)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(theme.name), \(theme.wallpapers.count) wallpapers, \(theme.isLight ? "light" : "dark")\(model.isFavorite(theme.key) ? ", favorite" : "")\(selected ? ", in rotation" : "")\(model.newKeys.contains(theme.key) ? ", new" : "")")
+        .accessibilityLabel("\(theme.name), \(theme.wallpapers.count) wallpapers, \(theme.isLight ? "light" : "dark")\(model.isFavorite(theme.key) ? ", favorite" : "")\(selected ? ", in rotation" : "")\(model.newKeys.contains(theme.key) ? ", new" : "")\(model.updateAvailable(for: theme) ? ", update available" : "")")
         .accessibilityAction(named: model.isFavorite(theme.key) ? "Remove from Favorites" : "Add to Favorites") { model.toggleFavorite(theme.key) }
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
@@ -47,16 +47,20 @@ struct ThemeCard: View {
         )
         .overlay(alignment: .topLeading) { checkbox.padding(10) }
         .overlay(alignment: .bottomLeading) {
-            if model.newKeys.contains(theme.key) {
-                Text("NEW").font(.system(size: 10, weight: .bold)).tracking(0.8)
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color(hex: "#9fd8a6"), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .padding(10)
-                    .padding(.bottom, 64)   // sits on the mosaic, above the name row
-                    .help("Added \(theme.added.formatted(date: .abbreviated, time: .omitted))")
-                    .accessibilityHidden(true)
+            // Both badges sit on the mosaic, above the name row.
+            HStack(spacing: 6) {
+                if model.newKeys.contains(theme.key) {
+                    badge("NEW", color: "#9fd8a6")
+                        .help("Added \(theme.added.formatted(date: .abbreviated, time: .omitted))")
+                }
+                if model.updateAvailable(for: theme) {
+                    badge("UPDATE AVAILABLE", color: "#9cc4f2")
+                        .help("The marketplace has a newer version of this theme")
+                }
             }
+            .padding(10)
+            .padding(.bottom, 64)
+            .accessibilityHidden(true)
         }
         .contextMenu { ThemeActions(theme: theme, selected: selected, onToggle: onToggle, onRotate: onRotate) }
         .overlay(alignment: .topTrailing) {
@@ -80,6 +84,13 @@ struct ThemeCard: View {
         .onHover { h in
             withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) { hovering = h }
         }
+    }
+
+    private func badge(_ text: String, color: String) -> some View {
+        Text(text).font(.system(size: 10, weight: .bold)).tracking(0.8)
+            .foregroundStyle(.black)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Color(hex: color), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
     private var heart: some View {

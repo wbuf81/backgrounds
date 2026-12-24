@@ -5,9 +5,13 @@ import SwiftUI
 struct DiscoverCard: View {
     let theme: CatalogTheme
     let inLibrary: Bool
+    let hasUpdate: Bool
+    let bookmarked: Bool
     let onOpen: () -> Void
+    let onBookmark: () -> Void
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// False while a theme page covers the grid; the card then can't take keyboard focus.
     @Environment(\.isEnabled) private var isEnabled
 
@@ -41,9 +45,13 @@ struct DiscoverCard: View {
             RoundedRectangle(cornerRadius: Palette.radius, style: .continuous)
                 .strokeBorder(hovering ? Palette.line2 : Palette.line, lineWidth: 1)
         )
+        .overlay(alignment: .topLeading) { bookmarkButton.padding(10) }
         .overlay(alignment: .topTrailing) {
-            if inLibrary {
-                Label("In library", systemImage: "checkmark").font(.system(size: 11, weight: .semibold))
+            // An update matters more than already having the theme.
+            if hasUpdate || inLibrary {
+                Label(hasUpdate ? "Update available" : "In library",
+                      systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "checkmark")
+                    .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .foregroundStyle(Palette.text)
                     .background(.ultraThinMaterial, in: Capsule())
@@ -54,9 +62,10 @@ struct DiscoverCard: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(theme.name) by \(theme.author), \(count) wallpapers, \(theme.stars) stars\(inLibrary ? ", in library" : "")")
+        .accessibilityLabel("\(theme.name) by \(theme.author), \(count) wallpapers, \(theme.stars) stars\(hasUpdate ? ", update available" : inLibrary ? ", in library" : "")\(bookmarked ? ", bookmarked" : "")")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
+        .accessibilityAction(named: bookmarked ? "Remove Bookmark" : "Bookmark") { onBookmark() }
         .shadow(color: .black.opacity(hovering ? 0.9 : 0), radius: 22, y: 22)
         .offset(y: hovering && !reduceMotion ? -3 : 0)
         .contentShape(Rectangle())
@@ -70,5 +79,24 @@ struct DiscoverCard: View {
         .onHover { h in
             withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) { hovering = h }
         }
+    }
+
+    /// Shown on hover, and always once bookmarked or while VoiceOver is on.
+    private var bookmarkButton: some View {
+        Button(action: onBookmark) {
+            Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.text)
+                .frame(width: 28, height: 28)
+                .background(.ultraThinMaterial, in: Circle())
+                .background(Color(hex: "#0a0a0c").opacity(0.62), in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .opacity(bookmarked || hovering || voiceOver ? 1 : 0)
+        .allowsHitTesting(bookmarked || hovering || voiceOver)
+        .help(bookmarked ? "Remove bookmark" : "Bookmark this theme for later")
+        .accessibilityLabel(bookmarked ? "Remove bookmark from \(theme.name)" : "Bookmark \(theme.name)")
     }
 }
