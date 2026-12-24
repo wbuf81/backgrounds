@@ -89,7 +89,11 @@ public struct DiscoverOptions: Codable, Equatable, Sendable {
     static let newWindow: TimeInterval = 14 * 86_400
 
     public func apply(to themes: [CatalogTheme], query: String = "", context: DiscoverContext = .init()) -> [CatalogTheme] {
-        let words = Self.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        let allWords = Self.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        // The first color word ranks by look; the rest (including any further colors) are dropped as text.
+        let colors = allWords.compactMap(ColorSearch.hex)
+        let words = allWords.filter { ColorSearch.hex($0) == nil }
+        let wantedColor = colors.first
         let cutoff = context.now.addingTimeInterval(-Self.newWindow)
         let wantedHue = hue.lowercased()
         let kept = themes.filter { t in
@@ -123,6 +127,16 @@ public struct DiscoverOptions: Codable, Equatable, Sendable {
             }
         }
 
+        if let wantedColor {
+            // Nearest first; themes without an accent, or too far from it, are dropped.
+            let near: [(CatalogTheme, Double)] = kept.compactMap { t in
+                guard let accent = t.accent, let d = ColorSearch.distance(wantedColor, accent), d <= ColorSearch.cutoff
+                else { return nil }
+                return (t, d)
+            }
+            return near.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : byName($0.0, $1.0) }.map(\.0)
+        }
+
         let metrics = context.metrics
         switch effectiveSort(metrics: metrics) {
         case .trending:
@@ -148,6 +162,9 @@ public struct DiscoverOptions: Codable, Equatable, Sendable {
     private static func matches(_ t: CatalogTheme, words: [String]) -> Bool {
         guard !words.isEmpty else { return true }
         let haystack = fold(([t.name, t.slug, t.author, t.description, t.hue] + t.tags).joined(separator: " "))
-        return words.allSatisfy(haystack.contains)
+        // A color name matches the theme's hue as well as appearing in its text.
+        return words.allSatisfy { word in
+            haystack.contains(word) || ColorSearch.hue(word).map { $0 == t.hue.lowercased() } == true
+        }
     }
 }

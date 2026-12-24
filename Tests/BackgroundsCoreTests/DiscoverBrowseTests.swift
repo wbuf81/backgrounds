@@ -140,4 +140,29 @@ struct DiscoverBrowseTests {
         store.discoverOptions = changed
         #expect(store.discoverOptions.sort == .newest)
     }
+
+    @Test func hexSearchOrdersNearestFirstAndDropsFarColors() {
+        let list = [ct("far", accent: "#2040ff"), ct("near", accent: "#ff9020"), ct("none"), ct("nearer", accent: "#ff8a05")]
+        var o = DiscoverOptions(); o.sort = .name
+        #expect(slugs(o.apply(to: list, query: "#ff8800")) == ["nearer", "near"])
+        #expect(slugs(o.apply(to: list, query: "#ff8800 #2040ff")) == ["nearer", "near"])
+        o.tone = .light
+        #expect(o.apply(to: list, query: "#ff8800").isEmpty)
+    }
+
+    @Test func colorNameMatchesHueOrText() {
+        let list = [ct("a", hue: "teal"), ct("b", name: "Cyan Dream", hue: "blue"), ct("c", hue: "red")]
+        #expect(Set(slugs(DiscoverOptions().apply(to: list, query: "cyan"))) == ["a", "b"])
+    }
+
+    @Test func colorCombinesWithText() {
+        let list = [ct("a", author: "hancore", accent: "#ff9020"), ct("b", accent: "#ff9020"),
+                    ct("c", author: "hancore", accent: "#2040ff")]
+        #expect(slugs(DiscoverOptions().apply(to: list, query: "#ff8800 hancore")) == ["a"])
+    }
+
+    @Test func facadeIsText() {
+        let list = [ct("f", name: "Facade"), ct("g")]
+        #expect(slugs(DiscoverOptions().apply(to: list, query: "facade")) == ["f"])
+    }
 }
