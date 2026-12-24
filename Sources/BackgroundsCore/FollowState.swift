@@ -32,9 +32,11 @@ public struct FollowState: Codable, Equatable, Sendable {
 
     public func isFollowing(_ login: String) -> Bool { follows.contains(login.lowercased()) }
 
-    /// Marks every current slug known (so nothing already listed counts as new), then follows.
+    /// Marks the artist's current slugs known (so nothing already listed counts as new), then follows.
+    /// Other artists' unseen new themes are left alone; with no catalog load recorded yet, every slug becomes known.
     public mutating func follow(_ login: String, catalog: Catalog) {
-        markSeen(catalog.themes.map(\.slug))
+        noteLoad(catalog)
+        markSeen(catalog.themes(by: login).map(\.slug))
         follows.insert(login.lowercased())
     }
 
@@ -74,6 +76,7 @@ public struct FollowState: Codable, Equatable, Sendable {
 
     /// "New theme from A", "2 new themes from A", "3 new themes from A and B", "4 new themes from A and 2 others".
     public static func alertText(for themes: [CatalogTheme]) -> String {
+        guard !themes.isEmpty else { return "" }
         var names: [String] = []
         for t in themes where !names.contains(where: { $0.caseInsensitiveCompare(t.author) == .orderedSame }) {
             names.append(t.author)

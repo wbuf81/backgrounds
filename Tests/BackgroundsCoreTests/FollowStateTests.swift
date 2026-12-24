@@ -134,6 +134,18 @@ struct FollowStateTests {
         #expect(FollowState.alertText(for: [a1, a2]) == "2 new themes from Ann")
         #expect(FollowState.alertText(for: [a1, b, a2]) == "3 new themes from Ann and Bob")
         #expect(FollowState.alertText(for: [a1, b, c, a2]) == "4 new themes from Ann and 2 others")
+        #expect(FollowState.alertText(for: []) == "")
+    }
+
+    @Test func followingAnotherArtistKeepsOthersNewThemes() {
+        var f = FollowState()
+        let c1 = catalog(ct("a1", author: "Ann"))
+        f.noteLoad(c1)
+        f.follow("Ann", catalog: c1)
+        let c2 = catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann"), ct("b1", author: "Bob"))
+        f.noteLoad(c2)
+        f.follow("Bob", catalog: c2)
+        #expect(f.newFromFollowed(c2).map(\.slug) == ["a2"])
     }
 
     @Test func decodesStateSavedByTask11() throws {
