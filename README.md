@@ -59,7 +59,7 @@ name such as `teal`, `violet` or `gray`. **More like this** on a theme page find
   opens Discover on Following.
 - **Updates** appear for themes you added from Discover. When the artist changes a theme's wallpapers, its tile and its
   page in the Library show **Update available**. Click **Update** to download the new and changed pictures, or turn on the
-  **Updates Available** filter and click **Update All**. Pictures the artist removed go to the Trash. An update never
+  **Updates Available** filter and click **Update All**. Pictures the artist removed are moved to the Trash, never deleted outright, and only if Backgrounds downloaded them and they're still in the folder under the name it saved them with. Anything it isn't sure it put there is left alone. An update never
   deletes a picture you added yourself, never undoes **Skip in rotation**, and never touches themes you added any other way.
 
 <img src="docs/images/discover.jpg" alt="The Discover screen showing the Kanso theme on the Omarchy marketplace, with an 'Add to Backgrounds' bar at the bottom" width="100%">
@@ -248,17 +248,21 @@ Backgrounds works with VoiceOver and respects Reduce Motion.
 
 Backgrounds goes online in a few places, and nowhere else:
 
-- **Discover** loads the marketplace's theme list from themes.omarchy.org when you open it, and again when you press
-  ↻ and the saved copy is more than six hours old. It downloads preview images and wallpapers from
-  raw.githubusercontent.com, and checks every download is a real image before it keeps it. Adding a theme from the
-  grid makes no GitHub API call. Checking whether a theme you added has changed makes one GitHub API call for each
-  theme whose version changed (GitHub allows 60 an hour), and so does adding a theme from a pasted GitHub link.
+- **Discover** loads the marketplace's theme list and preview images from cdn.themes.omarchy.org, and the install counts
+  from themes.omarchy.org. It does this when you open Discover, if the saved copy is more than six hours old or missing,
+  and whenever you press ↻. Wallpapers come from raw.githubusercontent.com, and every download is checked to be a real
+  image before it's kept. Adding a theme from the grid makes no GitHub API call, but adding one from a pasted GitHub link
+  makes one.
+- **Checking for theme updates** happens when Backgrounds starts and when the Library rescans, using the saved theme list,
+  even if you haven't opened Discover. When a theme you added from Discover has a newer version listed, the app asks
+  GitHub (api.github.com) for that theme's file list to see what changed. That's one call per theme (GitHub allows 60 an
+  hour), only for themes added from Discover, and it never contacts the marketplace.
 - **Theme pages** look up the theme's GitHub repo for the About sidebar, at most once a day per repo. The answer is cached,
   so pages still work offline. Turn this off in **Settings → Theme pages → Show GitHub info**.
 - **Update check**: once a day, one request for this repo's latest release. Nothing about you or your library is sent.
   Turn it off in **Settings → Updates**.
-- **Release alerts**: only if you turn them on. Backgrounds then loads the marketplace's theme list when it starts and
-  every six hours, even when only the menu bar is running. Turn them off and it stops.
+- **Release alerts**: only if you turn them on. Backgrounds then loads the marketplace's theme list and install counts
+  (from the same two hosts) when it starts and every six hours, even when only the menu bar is running. Turn them off and it stops.
 
 Your bookmarks, the artists you follow and your alert state stay on your Mac, and nothing about you is sent anywhere.
 Settings stay in the app's preferences, and thumbnails and the saved theme list are cached in
