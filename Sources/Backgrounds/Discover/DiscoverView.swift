@@ -2,6 +2,7 @@ import BackgroundsCore
 import SwiftUI
 
 /// The marketplace as a native grid. A theme page sits over the grid so going back keeps the scroll position.
+/// The link box's add flow shows in a bar at the bottom of the grid.
 struct DiscoverView: View {
     @ObservedObject var discover: DiscoverModel
     @Environment(\.openURL) private var openURL
@@ -10,11 +11,19 @@ struct DiscoverView: View {
         let onGrid = discover.path.isEmpty
         ZStack {
             content
+                .overlay(alignment: .bottom) { linkBar.padding(16) }
+                .animation(.easeOut(duration: 0.2), value: discover.linkState)
                 .opacity(onGrid ? 1 : 0)
                 .allowsHitTesting(onGrid)
                 .accessibilityHidden(!onGrid)
+                // Keeps the hidden grid's cards out of keyboard focus, so Return can't open an unseen theme.
+                .disabled(!onGrid)
             if let slug = discover.path.last {
-                DiscoverThemePlaceholder(discover: discover, slug: slug)
+                if let theme = discover.catalog?.theme(slug: slug) {
+                    DiscoverThemeView(discover: discover, theme: theme).id(slug)
+                } else {
+                    missingTheme
+                }
             }
         }
         .onAppear { discover.appear() }
@@ -44,7 +53,7 @@ struct DiscoverView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
                 ForEach(discover.visible) { t in
-                    DiscoverCard(theme: t, inLibrary: discover.libraryKey(for: t) != nil,
+                    DiscoverCard(theme: t, inLibrary: discover.isInLibrary(t),
                                  onOpen: { discover.open(t.slug) })
                 }
             }
@@ -81,23 +90,72 @@ struct DiscoverView: View {
         .background(Palette.panel2.opacity(0.7))
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
-}
 
-/// Stands in for the Discover theme page until it is built: the theme's name and a way back.
-private struct DiscoverThemePlaceholder: View {
-    @ObservedObject var discover: DiscoverModel
-    let slug: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    /// The catalog no longer lists the theme whose page was open (it changed on refresh).
+    private var missingTheme: some View {
+        state("This theme is no longer in the marketplace.") {
             Button { _ = discover.goBack() } label: { Label("Discover", systemImage: "chevron.left") }
                 .buttonStyle(PanelButtonStyle())
-                .help("Back to Discover (Esc)")
-            Text(discover.catalog?.theme(slug: slug)?.name ?? slug)
-                .font(.system(size: 24, weight: .semibold)).foregroundStyle(Palette.text)
-            Spacer()
         }
-        .padding(.horizontal, 32).padding(.top, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Link bar
+
+    @ViewBuilder private var linkBar: some View {
+        switch discover.linkState {
+        case .idle:
+            EmptyView()
+        case .checking(let l):
+            bar(l) { ProgressView().controlSize(.small); Text("Checking GitHub…").foregroundStyle(Palette.muted) }
+        case .ready(let r):
+            bar(r.listing, count: r.imagePaths.count) {
+                Button { discover.addLinked() } label: { Label("Add to Backgrounds", systemImage: "arrow.down.circle.fill") }
+                    .buttonStyle(PanelButtonStyle(primary: true))
+            }
+        case .installing(let l, let done, let total):
+            bar(l, count: total, dismissable: false) {
+                ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 140)
+                Text("Downloading \(min(done + 1, total)) of \(total)…").monospacedDigit().foregroundStyle(Palette.muted)
+                Button("Cancel") { discover.cancelLinked() }.buttonStyle(PanelButtonStyle())
+            }
+        case .installed(let l):
+            bar(l) {
+                Label("In your library", systemImage: "checkmark.circle.fill").foregroundStyle(Color(hex: "#8fd19e"))
+                Button("Show") { discover.showLinked(l) }.buttonStyle(PanelButtonStyle())
+            }
+        case .failed(let l, let msg):
+            bar(l) {
+                Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: "#e5b567"))
+                if let l { Button("Try Again") { discover.retryLink(l) }.buttonStyle(PanelButtonStyle()) }
+            }
+        }
+    }
+
+    private func bar(_ l: ThemeListing?, count: Int? = nil, dismissable: Bool = true,
+                     @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            if let l {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.text)
+                    Text("by \(l.author)" + (count.map { " · \($0) wallpaper\($0 == 1 ? "" : "s")" } ?? ""))
+                        .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+                }
+            }
+            Spacer(minLength: 20)
+            trailing()
+            if dismissable {
+                Button { discover.dismissLink() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                    .buttonStyle(.plain).foregroundStyle(Palette.muted)
+                    .help("Dismiss").accessibilityLabel("Dismiss")
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: 680)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Palette.panel.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line2))
+        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

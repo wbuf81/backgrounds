@@ -8,6 +8,8 @@ struct DiscoverCard: View {
     let onOpen: () -> Void
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// False while a theme page covers the grid; the card then can't take keyboard focus.
+    @Environment(\.isEnabled) private var isEnabled
 
     private var swatches: [String] { [theme.accent, theme.background, theme.foreground].compactMap { $0 } }
     private var count: Int { theme.wallpaperPaths.count }
@@ -59,8 +61,12 @@ struct DiscoverCard: View {
         .offset(y: hovering && !reduceMotion ? -3 : 0)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
-        .focusable()
-        .onKeyPress(.return) { onOpen(); return .handled }
+        .focusable(isEnabled)
+        .onKeyPress(.return) {
+            guard isEnabled else { return .ignored }
+            onOpen()
+            return .handled
+        }
         .onHover { h in
             withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) { hovering = h }
         }

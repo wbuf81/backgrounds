@@ -44,6 +44,9 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: model.viewer)
+        .overlay {
+            if model.screen == .discover { DiscoverViewerOverlay(discover: model.discover) }
+        }
         .background { AmbientBackdrop(url: model.backdropURL(current: controller.current)) }
         .toolbarBackground(.regularMaterial, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
@@ -85,6 +88,18 @@ struct ContentView: View {
             let isBack = (e.type == .otherMouseDown && e.buttonNumber == 3) || (e.type == .swipe && e.deltaX > 0)
             return isBack && model.goBack() ? nil : e
         }
+    }
+}
+
+/// Discover's full-screen viewer, over the whole window like the library's.
+private struct DiscoverViewerOverlay: View {
+    @ObservedObject var discover: DiscoverModel
+
+    var body: some View {
+        ZStack {
+            if let v = discover.viewer { RemoteViewer(discover: discover, state: v).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.18), value: discover.viewer)
     }
 }
 

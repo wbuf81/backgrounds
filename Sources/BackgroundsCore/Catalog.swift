@@ -28,6 +28,25 @@ public struct CatalogTheme: Identifiable, Equatable, Hashable, Sendable {
 
     public var page: URL { URL(string: "https://themes.omarchy.org/themes/\(slug)")! }
     public var listing: ThemeListing { ThemeListing(repo: repo, name: name, author: author, page: page, blurb: description) }
+    /// The theme's wallpapers at the catalog commit, for showing before it is added.
+    public var wallpapers: [CatalogWallpaper] { CatalogWallpaper.list(repo: repo, commit: commit, paths: wallpaperPaths) }
+}
+
+/// One wallpaper of a catalog theme: its repo path, a local file name unique within the theme, and its raw URL.
+public struct CatalogWallpaper: Equatable, Hashable, Sendable {
+    public let path: String
+    public let name: String
+    public let url: URL
+
+    /// Names come from `ThemeInstaller.localName`, so they match what an install saves; unusable paths are dropped.
+    public static func list(repo: GitHubRepo, commit: String, paths: [String]) -> [CatalogWallpaper] {
+        var taken: Set<String> = []
+        return paths.compactMap { path in
+            guard let name = ThemeInstaller.localName(for: path, taken: taken) else { return nil }
+            taken.insert(name)
+            return CatalogWallpaper(path: path, name: name, url: ThemeInstaller.rawURL(repo, ref: commit, path: path))
+        }
+    }
 }
 
 public enum CatalogError: Error, Equatable, Sendable { case unsupportedSchema(Int), invalid, network(String) }
@@ -52,6 +71,14 @@ public struct Catalog: Equatable, Sendable {
     }
 
     public func theme(slug: String) -> CatalogTheme? { themes.first { $0.slug == slug } }
+
+    /// The visible theme from `repo`, compared without case.
+    public func theme(repo: GitHubRepo) -> CatalogTheme? {
+        themes.first {
+            $0.repo.owner.caseInsensitiveCompare(repo.owner) == .orderedSame
+                && $0.repo.name.caseInsensitiveCompare(repo.name) == .orderedSame
+        }
+    }
 
     public func themes(by author: String) -> [CatalogTheme] {
         themes.filter { $0.author.caseInsensitiveCompare(author) == .orderedSame }

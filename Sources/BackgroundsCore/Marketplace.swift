@@ -66,6 +66,32 @@ public enum Marketplace {
         let parts = url.path.split(separator: "/")
         return parts.count == 2 && parts[0] == "themes" ? String(parts[1]) : nil
     }
+
+    /// Where text pasted into Discover's link box leads.
+    public enum LinkTarget: Equatable, Sendable {
+        case empty
+        /// A theme in the catalog: open its page.
+        case theme(slug: String)
+        /// A marketplace theme the catalog doesn't show.
+        case browser(URL)
+        /// A GitHub repo the catalog doesn't list: check it with the tree API.
+        case github(GitHubRepo)
+        case invalid
+    }
+
+    /// Classifies pasted text: a marketplace theme link or a GitHub repo, matched against `catalog` when there is one.
+    public static func target(forLink text: String, in catalog: Catalog?) -> LinkTarget {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return .empty }
+        if let url = URL(string: t.contains("://") ? t : "https://" + t), let slug = themeSlug(url) {
+            return catalog?.theme(slug: slug) != nil ? .theme(slug: slug) : .browser(url)
+        }
+        if let repo = GitHubRepo.parse(t) {
+            if let listed = catalog?.theme(repo: repo) { return .theme(slug: listed.slug) }
+            return .github(repo)
+        }
+        return .invalid
+    }
 }
 
 /// Palette + dark/light from an Omarchy theme's colors.toml.

@@ -301,13 +301,22 @@ struct Toast: Identifiable, Equatable {
 
     func dismissToast() { toast = nil }
 
-    /// Keyboard handling for the full-screen viewer. Returns true if consumed.
+    /// Keyboard handling for the full-screen viewers (the library's and Discover's). Returns true if consumed.
     func handleViewerKey(_ e: NSEvent) -> Bool {
-        guard viewer != nil else { return false }
+        if viewer != nil {
+            switch e.keyCode {
+            case 53: viewer = nil          // Esc
+            case 123: stepViewer(-1)       // ←
+            case 124: stepViewer(1)        // →
+            default: return false
+            }
+            return true
+        }
+        guard screen == .discover, discover.viewer != nil else { return false }
         switch e.keyCode {
-        case 53: viewer = nil          // Esc
-        case 123: stepViewer(-1)       // ←
-        case 124: stepViewer(1)        // →
+        case 53: discover.viewer = nil
+        case 123: discover.stepViewer(-1)
+        case 124: discover.stepViewer(1)
         default: return false
         }
         return true
@@ -324,7 +333,7 @@ struct Toast: Identifiable, Equatable {
         }
     }
 
-    /// Back one level: closes the viewer, leaves the theme page, or goes back in Discover. False when there's nowhere to go.
+    /// Back one level: closes the viewer, leaves the theme page, or goes back in Discover (closing its viewer first). False when there's nowhere to go.
     @discardableResult
     func goBack() -> Bool {
         if viewer != nil { viewer = nil; return true }

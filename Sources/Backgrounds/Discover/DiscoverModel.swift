@@ -5,7 +5,22 @@ import Combine
 /// Drives the Discover screen: the marketplace catalog, the grid → theme page path, and downloads.
 @MainActor final class DiscoverModel: ObservableObject {
     enum Phase: Equatable { case loading, ready, failed(String), needsAppUpdate }
-    enum Job: Equatable { case downloading(done: Int, total: Int), failed(String) }
+    /// `added` lasts from the end of the download until the library rescan shows the theme.
+    enum Job: Equatable { case downloading(done: Int, total: Int), added, failed(String) }
+    /// The link box's add flow, for GitHub repos the catalog doesn't list.
+    enum LinkState: Equatable {
+        case idle
+        case checking(ThemeListing)
+        case ready(RemoteTheme)
+        case installing(ThemeListing, done: Int, total: Int)
+        case installed(ThemeListing)
+        case failed(ThemeListing?, String)
+    }
+
+    /// Wallpaper thumbnails on the theme page are decoded at this size.
+    static let wallpaperPixels = 720
+    /// Above this, a theme page waits for "Load wallpapers" instead of downloading them straight away.
+    static let autoLoadBytes = 40_000_000
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var catalog: Catalog?
@@ -16,6 +31,9 @@ import Combine
     @Published var path: [String] = []
     /// Downloads in progress or failed, by slug.
     @Published private(set) var jobs: [String: Job] = [:]
+    /// The full-screen viewer over a theme page.
+    @Published var viewer: RemoteViewerState?
+    @Published private(set) var linkState: LinkState = .idle
     /// Library theme keys by lowercased "owner/repo", rebuilt when the library changes.
     @Published private var libraryRepos: [String: String] = [:]
 
@@ -24,6 +42,8 @@ import Combine
     private var lastLoaded: Date?
     private var installs: [String: Task<Void, Never>] = [:]
     private var subscriptions: Set<AnyCancellable> = []
+    private var linkCheck: Task<Void, Never>?
+    private var linkInstall: Task<Void, Never>?
 
     init(app: AppModel) {
         self.app = app
@@ -37,7 +57,7 @@ import Combine
                 return index
             }
             .removeDuplicates()
-            .sink { [weak self] in self?.libraryRepos = $0 }
+            .sink { [weak self] in self?.libraryChanged($0) }
             .store(in: &subscriptions)
     }
 
@@ -71,7 +91,8 @@ import Combine
             }
             let result = await store.load(force: force)
             apply(result)
-            lastLoaded = Date()
+            // A failed refresh leaves the cached copy up; reopening Discover should try again.
+            if result.error == nil { lastLoaded = Date() }
             loadTask = nil
         }
     }
@@ -102,16 +123,46 @@ import Combine
 
     // MARK: Navigation
 
-    func open(_ slug: String) { path = [slug] }
+    func open(_ slug: String) {
+        viewer = nil
+        path = [slug]
+    }
 
-    /// Leaves the theme page. False on the grid.
+    /// Closes the viewer, else leaves the theme page. False on the grid.
     func goBack() -> Bool {
+        if viewer != nil { viewer = nil; return true }
         guard !path.isEmpty else { return false }
         path.removeLast()
         return true
     }
 
+    /// Moves the viewer by `delta`, wrapping around the theme's wallpapers.
+    func stepViewer(_ delta: Int) {
+        guard var v = viewer, let n = catalog?.theme(slug: v.slug)?.wallpapers.count, n > 0 else { return }
+        v.index = ((v.index + delta) % n + n) % n
+        viewer = v
+    }
+
+    /// Shared by the page's thumbnails and the viewer, so a wallpaper downloads once.
+    static func cacheKey(_ theme: CatalogTheme, _ wallpaper: CatalogWallpaper) -> String {
+        "\(theme.slug)-\(theme.commit)-\(wallpaper.name)"
+    }
+
+    /// "BG1" for backgrounds/BG1.jpg.
+    static func title(_ wallpaper: CatalogWallpaper) -> String { (wallpaper.name as NSString).deletingPathExtension }
+
     // MARK: Library
+
+    private func libraryChanged(_ repos: [String: String]) {
+        libraryRepos = repos
+        // An added theme hands over from "added" to the library once the rescan shows it.
+        for (slug, job) in jobs where job == .added {
+            if let t = catalog?.theme(slug: slug), libraryKey(for: t) != nil { jobs[slug] = nil }
+        }
+    }
+
+    /// In the library, or just added and waiting for the rescan to show it.
+    func isInLibrary(_ theme: CatalogTheme) -> Bool { libraryKey(for: theme) != nil || jobs[theme.slug] == .added }
 
     private static func repoKey(_ repo: GitHubRepo) -> String { "\(repo.owner)/\(repo.name)".lowercased() }
 
@@ -132,7 +183,7 @@ import Combine
                         self.jobs[slug] = .downloading(done: done, total: total)
                     }
                 }
-                jobs[slug] = nil
+                jobs[slug] = .added
                 app.rescan()
             } catch is CancellationError {
                 jobs[slug] = nil
@@ -152,5 +203,93 @@ import Combine
         let key = libraryKey(for: theme)
             ?? "\(theme.repo.owner)/\(app.installer.folder(for: theme).lastPathComponent)"
         app.open(themeKey: key)
+    }
+
+    // MARK: Link box
+
+    /// A marketplace theme link or a GitHub link: a listed theme opens its page, a marketplace theme the catalog
+    /// doesn't show opens in the browser, and any other GitHub repo is checked and offered in the bar below the grid.
+    func openLink(_ text: String) {
+        switch Marketplace.target(forLink: text, in: catalog) {
+        case .empty: return
+        case .theme(let slug):
+            dismissLink()
+            open(slug)
+        case .browser(let url): NSWorkspace.shared.open(url)
+        case .github(let repo):
+            showGrid()
+            checkLink(ThemeListing(repo: repo))
+        case .invalid:
+            showGrid()
+            if case .installing = linkState { return }
+            linkCheck?.cancel()
+            linkState = .failed(nil, "Paste a themes.omarchy.org or GitHub link")
+        }
+    }
+
+    /// The link bar sits at the bottom of the grid, so leave a theme page to show it.
+    private func showGrid() {
+        viewer = nil
+        path = []
+    }
+
+    /// Checks the linked repo again after a failure.
+    func retryLink(_ listing: ThemeListing) { checkLink(listing) }
+
+    /// Hides the link bar. A running download keeps going.
+    func dismissLink() {
+        if case .installing = linkState { return }
+        linkCheck?.cancel()
+        linkState = .idle
+    }
+
+    private func checkLink(_ listing: ThemeListing) {
+        guard let app else { return }
+        // One linked download at a time; its bar stays until it ends.
+        if case .installing = linkState { return }
+        linkCheck?.cancel()
+        if app.installer.isInstalled(listing) { linkState = .installed(listing); return }
+        linkState = .checking(listing)
+        linkCheck = Task {
+            do {
+                let remote = try await app.installer.inspect(listing)
+                if !Task.isCancelled { linkState = .ready(remote) }
+            } catch {
+                if !Task.isCancelled { linkState = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription) }
+            }
+        }
+    }
+
+    /// Downloads the checked repo's wallpapers at HEAD.
+    func addLinked() {
+        guard case .ready(let remote) = linkState, let app else { return }
+        let listing = remote.listing
+        linkCheck?.cancel()
+        linkState = .installing(listing, done: 0, total: remote.imagePaths.count)
+        linkInstall = Task {
+            do {
+                try await app.installer.install(remote) { done, total in
+                    Task { @MainActor in
+                        if case .installing = self.linkState { self.linkState = .installing(listing, done: done, total: total) }
+                    }
+                }
+                linkState = .installed(listing)
+                app.rescan()
+            } catch is CancellationError {
+                linkState = .ready(remote)
+            } catch {
+                linkState = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription)
+            }
+            linkInstall = nil
+        }
+    }
+
+    /// Stops the linked download; nothing is added.
+    func cancelLinked() { linkInstall?.cancel() }
+
+    /// Shows the linked theme in the Library.
+    func showLinked(_ listing: ThemeListing) {
+        guard let app else { return }
+        app.open(themeKey: "\(listing.repo.owner)/\(app.installer.folder(for: listing).lastPathComponent)")
     }
 }

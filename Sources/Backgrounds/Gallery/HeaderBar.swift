@@ -93,6 +93,8 @@ struct HeaderControls: View {
                 search
                 sortMenu
                 filterMenu
+            } else {
+                DiscoverLinkField(discover: model.discover)
             }
             if let u = model.visibleUpdate { updateMenu(u) }
             Button { model.rescan() } label: {
@@ -204,5 +206,25 @@ struct HeaderControls: View {
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
             .strokeBorder(searchFocused.wrappedValue ? Palette.line2 : Palette.line))
+    }
+}
+
+/// Discover's link box: a themes.omarchy.org or GitHub link, for themes the grid doesn't list.
+private struct DiscoverLinkField: View {
+    let discover: DiscoverModel
+    @State private var link = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "link").font(.system(size: 12)).foregroundStyle(Palette.faint)
+            TextField("Paste a GitHub link", text: $link)
+                .textFieldStyle(.plain).font(.system(size: 13))
+                .onSubmit { discover.openLink(link); link = "" }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 220, height: 30)
+        .background(Palette.panel2, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.line))
+        .help("Paste a themes.omarchy.org or GitHub link to a theme")
     }
 }
