@@ -320,6 +320,9 @@ public actor ThemeUpdater {
     ///   differs from it only in case is in the folder; otherwise the record counts as not kept.
     /// - A changed file replaces its recorded local name (bringing it back if the user deleted it), so its
     ///   relPath and any "Skip in rotation" choice survive. If the new version is not an image, the old file stays.
+    ///   Only a plain file is replaced; a folder or anything else at that name keeps it, and the new file gets a free
+    ///   name. The old file is hashed first: if it isn't what the app recorded (the user edited it, or there is no
+    ///   recorded hash), it goes to the Trash once the records are written; if it can't be, staging is kept with it.
     /// - An added file, or a changed one with no usable local name, gets a name no file in the folder
     ///   (or record) has, compared without case.
     /// - A removed file goes to the Trash only if it was not adopted and is in the folder under exactly its
@@ -377,12 +380,18 @@ public actor ThemeUpdater {
         let onDisk = Set(try fm.contentsOfDirectory(atPath: dir.path))           // exact names
         let onDiskLower = Set(onDisk.map { $0.lowercased() })
         var taken = onDiskLower.union(records.compactMap { Self.usableLocal($0.local)?.lowercased() })
-        /// The record's local name if it is safe and not shadowed by a file differing only in case.
+        /// The record's local name if it is safe, not shadowed by a name differing only in case, and, when something
+        /// is there, a plain file (the type is read without following a symlink).
         func ownedLocal(_ r: InstalledFile) -> String? {
             guard let l = Self.usableLocal(r.local) else { return nil }
-            return onDisk.contains(l) || !onDiskLower.contains(l.lowercased()) ? l : nil
+            if onDisk.contains(l) {
+                let type = try? fm.attributesOfItem(atPath: dir.appendingPathComponent(l).path)[.type] as? FileAttributeType
+                return type == .typeRegular ? l : nil
+            }
+            return onDiskLower.contains(l.lowercased()) ? nil : l
         }
-        struct Placement { let staged: URL; let dest: URL; let replaces: Bool }
+        /// `trashOld`: the file being replaced isn't what the app recorded, so it goes to the Trash, not with staging.
+        struct Placement { let staged: URL; let dest: URL; let replaces: Bool; var trashOld = false }
         var placements: [Placement] = []
         var added = 0, changed = 0
 
@@ -392,7 +401,11 @@ public actor ThemeUpdater {
             r.local = ownedLocal(r)
             if let local = r.local {
                 if f.isImage {
-                    placements.append(Placement(staged: f.staged, dest: dir.appendingPathComponent(local), replaces: true))
+                    let dest = dir.appendingPathComponent(local)
+                    // Only a recorded file is read here, to tell the app's download from the user's edit of it.
+                    let edited = onDisk.contains(local)
+                        && (r.sha == nil || (try? Data(contentsOf: dest)).map(gitBlobSHA) != r.sha)
+                    placements.append(Placement(staged: f.staged, dest: dest, replaces: true, trashOld: edited))
                     changed += 1
                 }
             } else if f.isImage, let name = ThemeInstaller.localName(for: path, taken: taken) {
@@ -425,12 +438,17 @@ public actor ThemeUpdater {
         // 3. Move into place and write themes.json; undo the moves if either fails.
         enum Step { case placed(URL, back: URL), backedUp(URL, backup: URL) }
         var steps: [Step] = []
+        var trashBackups: [URL] = []
         do {
             for (i, p) in placements.enumerated() {
                 if p.replaces && onDisk.contains(p.dest.lastPathComponent) {
-                    let backup = staging.appendingPathComponent("old-\(i)")
+                    // Kept under its own name, so a copy sent to the Trash is recognisable there.
+                    let holder = staging.appendingPathComponent("old-\(i)")
+                    try fm.createDirectory(at: holder, withIntermediateDirectories: false)
+                    let backup = holder.appendingPathComponent(p.dest.lastPathComponent)
                     try fm.moveItem(at: p.dest, to: backup)
                     steps.append(.backedUp(p.dest, backup: backup))
+                    if p.trashOld { trashBackups.append(backup) }
                 }
                 try fm.moveItem(at: p.staged, to: p.dest)   // fails rather than overwrite an existing file
                 steps.append(.placed(p.dest, back: p.staged))
@@ -459,6 +477,8 @@ public actor ThemeUpdater {
         // 4. The records no longer list these files, so one that can't be trashed is simply left alone.
         var trashed = 0
         for url in toTrash where (try? trasher.trash(url)) != nil { trashed += 1 }
+        // A replaced file the user had edited: to the Trash, or, failing that, kept in staging.
+        for url in trashBackups where (try? trasher.trash(url)) == nil { keepStaging = true }
         return UpdateSummary(added: added, changed: changed, removed: trashed)
     }
 

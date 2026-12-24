@@ -59,7 +59,7 @@ name such as `teal`, `violet` or `gray`. **More like this** on a theme page find
   opens Discover on Following.
 - **Updates** appear for themes you added from Discover. When the artist changes a theme's wallpapers, its tile and its
   page in the Library show **Update available**. Click **Update** to download the new and changed pictures, or turn on the
-  **Updates Available** filter and click **Update All**. Pictures the artist removed are moved to the Trash, never deleted outright, and only if Backgrounds downloaded them and they're still in the folder under the name it saved them with. Anything it isn't sure it put there is left alone. An update never
+  **Updates Available** filter and click **Update All**. Pictures the artist removed are moved to the Trash, never deleted outright, and only if Backgrounds downloaded them and they're still in the folder under the name it saved them with. When the artist changes a picture you had edited, your version goes to the Trash before the new one takes its place. Anything it isn't sure it put there is left alone. An update never
   deletes a picture you added yourself, never undoes **Skip in rotation**, and never touches themes you added any other way.
 
 <img src="docs/images/discover.jpg" alt="The Discover screen showing the Kanso theme on the Omarchy marketplace, with an 'Add to Backgrounds' bar at the bottom" width="100%">

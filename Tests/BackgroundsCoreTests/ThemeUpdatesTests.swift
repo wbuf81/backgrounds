@@ -505,13 +505,87 @@ struct ThemeUpdatesTests {
         let entry = bumped(s.old, paths: s.old.wallpaperPaths)
         let bytes = imageData(gray: 0.95)
         serve(s.fake, entry, "backgrounds/BG2.png", bytes)
-        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: FakeTrasher())
+        let trasher = FakeTrasher()
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
             .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
         #expect(summary == UpdateSummary(added: 0, changed: 1, removed: 0))
         #expect(try Data(contentsOf: s.dir.appendingPathComponent("BG2.png")) == bytes)
         #expect(try names(s.dir) == ["BG1.jpeg", "BG2.png", "BG3.jpg", "BG4.png"])
+        // The old file was exactly what the app downloaded, so it goes with staging, not to the Trash.
+        #expect(trasher.trashed.isEmpty)
         let r = try #require(try meta(s.root).files?.first { $0.path == "backgrounds/BG2.png" })
         #expect(r == InstalledFile(path: "backgrounds/BG2.png", sha: gitBlobSHA(bytes), local: "BG2.png"))
+    }
+
+    @Test func directoryAtTheRecordedNameSurvives() async throws {
+        let s = try await installLH()
+        // The user deleted the picture and later made a folder with its name.
+        let folder = s.dir.appendingPathComponent("BG2.png")
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data("keep".utf8).write(to: folder.appendingPathComponent("inside.txt"))
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths)
+        let bytes = imageData(gray: 0.95)
+        serve(s.fake, entry, "backgrounds/BG2.png", bytes)
+        let trasher = FakeTrasher()
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
+        #expect(summary == UpdateSummary(added: 1, changed: 0, removed: 0))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("inside.txt")) == Data("keep".utf8))
+        #expect(try Data(contentsOf: s.dir.appendingPathComponent("BG2-2.png")) == bytes)
+        #expect(try meta(s.root).files?.first { $0.path == "backgrounds/BG2.png" }?.local == "BG2-2.png")
+        #expect(trasher.trashed.isEmpty)
+    }
+
+    @Test func editedFileGoesToTheTrashWhenReplaced() async throws {
+        let s = try await installLH()
+        // The user recoloured BG2.png and saved it under the same name.
+        let edited = s.dir.appendingPathComponent("BG2.png")
+        writeImage(edited, gray: 0.05)
+        let editedBytes = try Data(contentsOf: edited)
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths)
+        let bytes = imageData(gray: 0.95)
+        serve(s.fake, entry, "backgrounds/BG2.png", bytes)
+        let trasher = FakeTrasher()
+        let summary = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
+        #expect(summary == UpdateSummary(added: 0, changed: 1, removed: 0))
+        #expect(try Data(contentsOf: edited) == bytes)
+        #expect(trasher.trashed.map(\.lastPathComponent) == ["BG2.png"])
+        #expect(try trasher.binContents() == [editedBytes])
+        #expect(try meta(s.root).files?.first { $0.path == "backgrounds/BG2.png" }?.sha == gitBlobSHA(bytes))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: s.root.path).sorted() == ["HANCORE-linux", "themes.json"])
+    }
+
+    @Test func replacedFileWithNoRecordedHashGoesToTheTrash() async throws {
+        let s = try await installLH()
+        try ThemesFile.update(root: s.root, source: "HANCORE-linux", folder: "Last Horizon") { m in
+            m.files = m.files?.map { f in var f = f; if f.path == "backgrounds/BG2.png" { f.sha = nil }; return f }
+        }
+        let oldBytes = try Data(contentsOf: s.dir.appendingPathComponent("BG2.png"))
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths)
+        serve(s.fake, entry, "backgrounds/BG2.png", imageData(gray: 0.95))
+        let trasher = FakeTrasher()
+        _ = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
+        #expect(try trasher.binContents() == [oldBytes])
+    }
+
+    @Test func editedFileThatCannotBeTrashedIsKept() async throws {
+        let s = try await installLH()
+        let edited = s.dir.appendingPathComponent("BG2.png")
+        writeImage(edited, gray: 0.05)
+        let editedBytes = try Data(contentsOf: edited)
+        let entry = bumped(s.old, paths: s.old.wallpaperPaths)
+        serve(s.fake, entry, "backgrounds/BG2.png", imageData(gray: 0.95))
+        let trasher = FakeTrasher()
+        trasher.failing = ["BG2.png"]
+        _ = try await ThemeUpdater(root: s.root, http: s.fake, trasher: trasher)
+            .apply(UpdateDiff(changed: ["backgrounds/BG2.png"]), theme: try scanned(s.root), entry: entry)
+        // The staging folder stays, holding the only copy of the edit.
+        let staging = try #require(try FileManager.default.contentsOfDirectory(atPath: s.root.path).first { $0.hasPrefix(".staging-") })
+        let kept = try snapshot(s.root.appendingPathComponent(staging)).entries.values.compactMap { $0 }
+        #expect(kept == [editedBytes])
     }
 
     @Test func trashesRemovedFile() async throws {
@@ -893,6 +967,10 @@ private final class FakeTrasher: Trasher, @unchecked Sendable {
         if failing.contains(url.lastPathComponent) { throw Failure() }
         trashed.append(url)
         try FileManager.default.moveItem(at: url, to: bin.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
+    }
+    /// The bytes of everything trashed.
+    func binContents() throws -> [Data] {
+        try FileManager.default.contentsOfDirectory(at: bin, includingPropertiesForKeys: nil).map { try Data(contentsOf: $0) }
     }
 }
 
