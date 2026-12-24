@@ -13,6 +13,14 @@ import UniformTypeIdentifiers
     #expect(GitHubRepo.parse("  https://github.com/HANCORE-linux/omarchy-lasthorizon-theme/  ") == want)
     #expect(GitHubRepo.parse("https://github.com/HANCORE-linux") == nil)
     #expect(GitHubRepo.parse("https://example.com/a/b") == nil)
+    #expect(GitHubRepo.parse("https://github.com/some-one/a.b_c-d") == GitHubRepo(owner: "some-one", name: "a.b_c-d"))
+}
+
+@Test func repoOwnerAndNameAreSafeFolderAndURLParts() {
+    for bad in ["https://github.com/../x", "https://github.com/./x", "github.com/o/..", "github.com/o/.",
+                "github.com/-o/x", "github.com/o_o/x", "github.com/o%20o/x", "github.com/o/x y"] {
+        #expect(GitHubRepo.parse(bad) == nil, "\(bad)")
+    }
 }
 
 @Test func recognizesMarketplaceThemePages() {

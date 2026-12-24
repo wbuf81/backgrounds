@@ -668,13 +668,77 @@
       "slug": "bare",
       "name": "Bare",
       "repo": "https://github.com/someone/omarchy-bare-theme",
-      "commit": "abc123",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
       "installed_files": [
         "backgrounds/a b.jpg",
         "backgrounds/intros/x.png",
         "backgrounds/c.GIF",
         "backgrounds/D.PNG"
       ]
+    },
+    {
+      "slug": "dot-dot-owner",
+      "name": "dot-dot-owner",
+      "repo": "https://github.com/../omarchy-x-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "dot-owner",
+      "name": "dot-owner",
+      "repo": "https://github.com/./omarchy-x-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "dot-dot-name",
+      "name": "dot-dot-name",
+      "repo": "https://github.com/someone/..",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "underscore-owner",
+      "name": "underscore-owner",
+      "repo": "https://github.com/some_one/omarchy-x-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "short-commit",
+      "name": "short-commit",
+      "repo": "https://github.com/someone/omarchy-x-theme",
+      "commit": "abc123",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "path-commit",
+      "name": "path-commit",
+      "repo": "https://github.com/someone/omarchy-x-theme",
+      "commit": "../../0123456789abcdef0123456789abcdef01",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "bad/slug",
+      "name": "bad/slug",
+      "repo": "https://github.com/someone/omarchy-x-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "..",
+      "name": "..",
+      "repo": "https://github.com/someone/omarchy-x-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "installed_files": ["backgrounds/a.png"]
+    },
+    {
+      "slug": "plain-http-preview",
+      "name": "plain-http-preview",
+      "repo": "https://github.com/someone/omarchy-plain-theme",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "preview": {"thumb": "http://cdn.example.com/t.webp", "src": "file:///etc/hosts"},
+      "installed_files": ["backgrounds/a.png"]
     }
   ],
   "collections": [

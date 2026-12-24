@@ -13,6 +13,8 @@ public struct GitHubRepo: Equatable, Hashable, Sendable {
     public var url: URL { URL(string: "https://github.com/\(owner)/\(name)")! }
 
     /// Accepts "https://github.com/o/r", "github.com/o/r.git", ".../o/r/tree/main/x", with or without whitespace.
+    /// The owner and name become a library folder and URL path parts, so only GitHub's own characters are allowed:
+    /// an owner of letters, digits and inner hyphens; a name of letters, digits, ".", "_" and "-", never "." or "..".
     public static func parse(_ text: String) -> GitHubRepo? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !s.contains("://") { s = "https://" + s }
@@ -22,7 +24,8 @@ public struct GitHubRepo: Equatable, Hashable, Sendable {
         guard parts.count >= 2 else { return nil }
         var name = parts[1]
         if name.hasSuffix(".git") { name.removeLast(4) }
-        guard !parts[0].isEmpty, !name.isEmpty else { return nil }
+        guard parts[0].wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9-]*/) != nil,
+              name.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil, name != ".", name != ".." else { return nil }
         return GitHubRepo(owner: parts[0], name: name)
     }
 }

@@ -21,7 +21,21 @@ import Foundation
     #expect(c.theme(slug: "gone") == nil)        // archived
     #expect(c.theme(slug: "black-hole") == nil)  // only an mp4
     #expect(c.theme(slug: "broken") == nil)      // wrong type; the rest still loads
-    #expect(c.themes.count == 5)                 // lasthorizon, kanso, 01, aqua, bare
+    #expect(c.themes.count == 6)                 // lasthorizon, kanso, 01, aqua, bare, plain-http-preview
+}
+
+@Test func dropsEntriesWhoseRepoCommitOrSlugIsUnsafe() throws {
+    let c = try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json")))
+    for slug in ["dot-dot-owner", "dot-owner", "dot-dot-name", "underscore-owner", "short-commit", "path-commit",
+                 "bad/slug", ".."] {
+        #expect(c.theme(slug: slug) == nil, "\(slug)")
+    }
+    #expect(c.themes.allSatisfy { ThemeUpdates.isValidCommit($0.commit) })
+}
+
+@Test func keepsOnlyHTTPSPreviewImages() throws {
+    let t = try #require(try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json"))).theme(slug: "plain-http-preview"))
+    #expect(t.thumb == nil && t.preview == nil)
 }
 
 @Test func toleratesMissingOptionalFieldsAndFiltersWallpapers() throws {

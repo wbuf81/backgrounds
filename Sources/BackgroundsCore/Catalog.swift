@@ -96,6 +96,12 @@ public struct Catalog: Equatable, Sendable {
         path.wholeMatch(of: /backgrounds\/[^\/]+\.(jpg|jpeg|png|webp)/.ignoresCase()) != nil
     }
 
+    /// Preview images are fetched only over https.
+    private static func https(_ s: String?) -> URL? {
+        guard let url = s.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
+        return url
+    }
+
     private static func hex(_ s: String?) -> String? {
         guard let s = s?.lowercased(), s.wholeMatch(of: /#[0-9a-f]{6}/) != nil else { return nil }
         return s
@@ -139,8 +145,11 @@ public struct Catalog: Equatable, Sendable {
         let featured: Bool?
         let archived: Bool?
 
+        /// Nil, dropping the entry, unless the repo parses (see `GitHubRepo.parse`), the commit is a full git id
+        /// (it goes into download URLs) and the slug is a plain name (it goes into cache file names and page URLs).
         var theme: (theme: CatalogTheme, archived: Bool)? {
-            guard let gh = GitHubRepo.parse(repo) else { return nil }
+            guard let gh = GitHubRepo.parse(repo), ThemeUpdates.isValidCommit(commit),
+                  slug.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil, slug != ".", slug != ".." else { return nil }
             let paths = (installed_files ?? []).filter(Catalog.isWallpaper).sorted()
             let c = colors ?? [:]
             var palette: [String] = []
@@ -158,7 +167,7 @@ public struct Catalog: Equatable, Sendable {
                 palette: palette, wallpaperPaths: paths,
                 hasVideo: backgrounds?.has_video ?? false, totalBytes: backgrounds?.total_bytes ?? 0,
                 commit: commit,
-                thumb: preview?.thumb.flatMap(URL.init(string:)), preview: preview?.src.flatMap(URL.init(string:)),
+                thumb: Catalog.https(preview?.thumb), preview: Catalog.https(preview?.src),
                 placeholder: preview?.placeholder,
                 stars: stars ?? 0, added: added, pushed: pushed_at.flatMap(Catalog.parseDate),
                 tags: tags ?? [], featured: featured ?? false)
