@@ -13,9 +13,17 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
     public var marketplace: URL?
     /// One-line description (from the marketplace).
     public var about: String?
+    /// Catalog slug, commit and wallpapers recorded when installed from the catalog.
+    public var slug: String?
+    public var commit: String?
+    public var files: [InstalledFile]?
 
     public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?,
-                discover: Bool? = nil, marketplace: URL? = nil, about: String? = nil) {
+                discover: Bool? = nil, marketplace: URL? = nil, about: String? = nil,
+                slug: String? = nil, commit: String? = nil, files: [InstalledFile]? = nil) {
+        self.slug = slug
+        self.commit = commit
+        self.files = files
         self.discover = discover
         self.marketplace = marketplace
         self.about = about

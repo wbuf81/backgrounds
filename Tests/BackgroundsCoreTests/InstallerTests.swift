@@ -231,3 +231,97 @@ func lhFake() -> FakeHTTP {
     #expect(installer.isInstalled(fromLink))
     #expect(installer.folder(for: fromLink).lastPathComponent == "Last Horizon")
 }
+
+// MARK: - Catalog installs
+
+@Test func gitBlobSHAMatchesGit() {
+    #expect(gitBlobSHA(Data()) == "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+    #expect(gitBlobSHA(Data("hello\n".utf8)) == "ce013625030ba8dba906f756967f9e9ca394464a")
+}
+
+@Test func rawURLPinsCommitAndEncodesPath() {
+    let r = GitHubRepo(owner: "o", name: "r")
+    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/a b#1%.jpg").absoluteString
+            == "https://raw.githubusercontent.com/o/r/abc123/backgrounds/a%20b%231%25.jpg")
+    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/日本.png").absoluteString.contains("%E6%97%A5%E6%9C%AC.png"))
+}
+
+@Test func localNamesAreSafe() {
+    #expect(ThemeInstaller.localName(for: "backgrounds/a.jpg", taken: []) == "a.jpg")
+    #expect(ThemeInstaller.localName(for: "backgrounds/.hidden.jpg", taken: []) == "hidden.jpg")
+    #expect(ThemeInstaller.localName(for: "backgrounds/a:b.jpg", taken: []) == "a-b.jpg")
+    #expect(ThemeInstaller.localName(for: "backgrounds/../../x.jpg", taken: []) == nil)
+    #expect(ThemeInstaller.localName(for: "backgrounds/a.jpg", taken: ["a.jpg", "a-2.jpg"]) == "a-3.jpg")
+}
+
+func lhCatalogTheme() throws -> CatalogTheme {
+    try #require(try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json"))).theme(slug: "lasthorizon"))
+}
+
+/// Serves the fixture theme's wallpapers (distinct bytes each) and colors.toml at its commit.
+func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
+    let f = FakeHTTP()
+    var served: [String: Data] = [:]
+    for (i, p) in t.wallpaperPaths.enumerated() {
+        let d = imageData(gray: 0.2 + CGFloat(i) * 0.15)
+        served[p] = d
+        f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: p).absoluteString] = (200, [:], d)
+    }
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: "colors.toml").absoluteString] =
+        (200, [:], try! Data(contentsOf: fixtureURL("colors-lasthorizon.toml")))
+    return (f, served)
+}
+
+@Test func installsFromCatalogWithoutGitHubAPI() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    let folder = try await ThemeInstaller(root: root, http: f).install(t)
+    #expect(f.requests.allSatisfy { URL(string: $0.url)?.host == "raw.githubusercontent.com" })
+    #expect(f.requests.allSatisfy { $0.url.contains(t.commit) })
+    #expect(folder.path == root.appendingPathComponent("HANCORE-linux/Last Horizon").path)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 4)
+}
+
+@Test func recordsSlugCommitAndFiles() async throws {
+    let t = try lhCatalogTheme()
+    let (f, served) = catalogFake(t)
+    let root = tempDir()
+    try await ThemeInstaller(root: root, http: f).install(t)
+    let m = try #require(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
+        .meta(source: "HANCORE-linux", folder: "Last Horizon"))
+    #expect(m.slug == "lasthorizon" && m.commit == t.commit && m.discover == true)
+    #expect(m.marketplace == t.page && m.about == t.description)
+    #expect(m.colors?.count == 5)
+    let files = try #require(m.files)
+    #expect(files.count == 4)
+    for file in files {
+        #expect(file.sha == gitBlobSHA(try #require(served[file.path])))
+        #expect(file.local == (file.path as NSString).lastPathComponent)
+    }
+}
+
+@Test func recordsFilesNotKept() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let html = Data("<html>nope</html>".utf8)
+    let bad = t.wallpaperPaths[0]
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: bad).absoluteString] = (200, [:], html)
+    let root = tempDir()
+    let folder = try await ThemeInstaller(root: root, http: f).install(t)
+    let files = try #require(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
+        .meta(source: "HANCORE-linux", folder: "Last Horizon")?.files)
+    let rec = try #require(files.first { $0.path == bad })
+    #expect(rec.local == nil && rec.sha == gitBlobSHA(html))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 3)
+}
+
+@Test func failedDownloadAddsNothing() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: t.wallpaperPaths[2]).absoluteString] = (500, [:], Data())
+    let root = tempDir()
+    let installer = ThemeInstaller(root: root, http: f)
+    await #expect(throws: InstallError.http(500)) { try await installer.install(t) }
+    #expect(!FileManager.default.fileExists(atPath: installer.folder(for: t).path))
+}

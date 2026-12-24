@@ -67,3 +67,22 @@ import Testing
     writeImage(root.appendingPathComponent("someone/New Theme/1.png"))
     #expect(LibraryScanner.signature(root: root) != s1)
 }
+
+@Test func oldThemesJSONStillLoads() {
+    let idx = fixtureMeta()
+    let root = makeLibrary()
+    let themes = LibraryScanner.scan(root: root, meta: idx, analyzer: ImageAnalyzer(cacheDir: tempDir()))
+    #expect(!themes.isEmpty)
+    #expect(themes.allSatisfy { $0.slug == nil && $0.commit == nil && $0.files == nil })
+}
+
+@Test func scannerCarriesInstallRecords() async throws {
+    let t = try lhCatalogTheme()
+    let (f, _) = catalogFake(t)
+    let root = tempDir()
+    try await ThemeInstaller(root: root, http: f).install(t)
+    let themes = LibraryScanner.scan(root: root, meta: MetaIndex.load(from: root.appendingPathComponent("themes.json")),
+                                     analyzer: ImageAnalyzer(cacheDir: tempDir()))
+    let theme = try #require(themes.first)
+    #expect(theme.slug == "lasthorizon" && theme.commit == t.commit && theme.files?.count == 4)
+}

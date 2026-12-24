@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import CryptoKit
 
 /// Minimal HTTP GET, injectable for tests.
 public protocol HTTPClient: Sendable {
@@ -105,58 +106,125 @@ public actor ThemeInstaller {
     /// Downloads every image (keeping only real images), moves them into place, and writes themes.json.
     @discardableResult
     public func install(_ remote: RemoteTheme, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> URL {
+        let listing = remote.listing
+        return try await perform(repo: listing.repo, ref: "HEAD", paths: remote.imagePaths, colorsPath: remote.colorsPath,
+                                 dest: folder(for: listing), progress: progress,
+                                 store: { path, data, staging, _ in
+            // A missing or non-image file is skipped.
+            guard let data, Self.isImage(data) else { return nil }
+            var name = (path as NSString).lastPathComponent
+            if FileManager.default.fileExists(atPath: staging.appendingPathComponent(name).path) {
+                name = path.split(separator: "/").dropFirst().joined(separator: "-")
+            }
+            try data.write(to: staging.appendingPathComponent(name))
+            return .saved
+        }, meta: { colors, _ in
+            ThemeMeta(display: listing.name, light: colors.isLight,
+                      colors: colors.colors.isEmpty ? nil : colors.colors,
+                      repo: listing.repo.url, works: nil, discover: true,
+                      marketplace: listing.page, about: listing.blurb)
+        })
+    }
+
+    /// Downloads `theme.wallpaperPaths` at `theme.commit` (no api.github.com request) and records what it fetched.
+    @discardableResult
+    public func install(_ theme: CatalogTheme, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> URL {
+        try await perform(repo: theme.repo, ref: theme.commit, paths: theme.wallpaperPaths, colorsPath: "colors.toml",
+                          dest: folder(for: theme), progress: progress,
+                          store: { path, data, staging, records in
+            var taken = Set(records.compactMap(\.local))
+            guard let local = Self.localName(for: path, taken: taken) else { return nil }
+            taken.insert(local)
+            guard let data else { return .record(InstalledFile(path: path, sha: nil, local: nil)) }
+            let sha = gitBlobSHA(data)
+            guard Self.isImage(data) else { return .record(InstalledFile(path: path, sha: sha, local: nil)) }
+            try data.write(to: staging.appendingPathComponent(local))
+            return .recordSaved(InstalledFile(path: path, sha: sha, local: local))
+        }, meta: { colors, records in
+            ThemeMeta(display: theme.name, light: colors.isLight,
+                      colors: colors.colors.isEmpty ? nil : colors.colors,
+                      repo: theme.repo.url, works: nil, discover: true, marketplace: theme.page,
+                      about: theme.description.isEmpty ? nil : theme.description,
+                      slug: theme.slug, commit: theme.commit, files: records)
+        })
+    }
+
+    public nonisolated func folder(for theme: CatalogTheme) -> URL { folder(for: theme.listing) }
+
+    /// Local file name for a repo path: last component, never empty, hidden or containing "/" or ":".
+    /// Nil for a path with a ".." component or no name. A name in `taken` gets "-2", "-3"... before its extension.
+    public static func localName(for path: String, taken: Set<String>) -> String? {
+        let comps = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !comps.contains(".."), var name = comps.last else { return nil }
+        name = name.replacingOccurrences(of: ":", with: "-")
+        while name.hasPrefix(".") { name.removeFirst() }
+        guard !name.isEmpty else { return nil }
+        let used = Set(taken.map { $0.lowercased() })
+        guard used.contains(name.lowercased()) else { return name }
+        let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(stem)-\(n)" : "\(stem)-\(n).\(ext)"
+            if !used.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
+    }
+
+    public static func rawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL {
+        let encoded = path.split(separator: "/").map {
+            String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0)
+        }.joined(separator: "/")
+        return URL(string: "https://raw.githubusercontent.com/\(repo.owner)/\(repo.name)/\(ref)/\(encoded)")!
+    }
+
+    // MARK: - Internals
+
+    /// What `store` decided about one downloaded path.
+    enum Stored { case saved, record(InstalledFile), recordSaved(InstalledFile) }
+
+    /// The shared install: downloads `paths` at `ref` into a staging folder (`store` keeps each file and may add a
+    /// record; nil skips it), moves the result to `dest`, fetches the palette and writes themes.json.
+    /// A failed download stops the whole install, so a theme is never added with pictures silently missing.
+    private func perform(repo: GitHubRepo, ref: String, paths: [String], colorsPath: String?, dest: URL,
+                         progress: (@Sendable (Int, Int) -> Void)?,
+                         store: (String, Data?, URL, [InstalledFile]) throws -> Stored?,
+                         meta: (ThemeColors, [InstalledFile]) -> ThemeMeta) async throws -> URL {
         let fm = FileManager.default
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
 
         var saved = 0
-        for (i, path) in remote.imagePaths.enumerated() {
+        var records: [InstalledFile] = []
+        for (i, path) in paths.enumerated() {
             try Task.checkCancellation()
-            progress?(i, remote.imagePaths.count)
-            // A missing or non-image file is skipped; a failed download stops the whole install,
-            // so a theme is never added with pictures silently missing.
-            let data: Data
-            do { data = try await fetch(rawURL(remote.listing.repo, path)) }
-            catch InstallError.notFound { continue }
+            progress?(i, paths.count)
+            var data: Data?
+            do { data = try await fetch(Self.rawURL(repo, ref: ref, path: path)) }
+            catch InstallError.notFound { data = nil }
             catch { try Task.checkCancellation(); throw error }
-            guard Self.isImage(data) else { continue }
-            var name = (path as NSString).lastPathComponent
-            if fm.fileExists(atPath: staging.appendingPathComponent(name).path) {
-                name = path.split(separator: "/").dropFirst().joined(separator: "-")
+            switch try store(path, data, staging, records) {
+            case nil: break
+            case .saved: saved += 1
+            case .record(let f): records.append(f)
+            case .recordSaved(let f): records.append(f); saved += 1
             }
-            try data.write(to: staging.appendingPathComponent(name))
-            saved += 1
         }
-        progress?(remote.imagePaths.count, remote.imagePaths.count)
+        progress?(paths.count, paths.count)
         guard saved > 0 else { throw InstallError.noWallpapers }
         try Task.checkCancellation()
 
-        let dest = folder(for: remote.listing)
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
         try fm.moveItem(at: staging, to: dest)
 
         var colors = ThemeColors(toml: "")
-        if let cp = remote.colorsPath, let data = try? await fetch(rawURL(remote.listing.repo, cp)),
+        if let cp = colorsPath, let data = try? await fetch(Self.rawURL(repo, ref: ref, path: cp)),
            let toml = String(data: data, encoding: .utf8) {
             colors = ThemeColors(toml: toml)
         }
-        try ThemesFile.upsert(root: root, source: remote.listing.repo.owner, folder: dest.lastPathComponent,
-                              meta: ThemeMeta(display: remote.listing.name, light: colors.isLight,
-                                              colors: colors.colors.isEmpty ? nil : colors.colors,
-                                              repo: remote.listing.repo.url, works: nil, discover: true,
-                                              marketplace: remote.listing.page, about: remote.listing.blurb))
+        try ThemesFile.upsert(root: root, source: repo.owner, folder: dest.lastPathComponent, meta: meta(colors, records))
         return dest
-    }
-
-    // MARK: - Internals
-
-    private func rawURL(_ r: GitHubRepo, _ path: String) -> URL {
-        let encoded = path.split(separator: "/").map {
-            String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0)
-        }.joined(separator: "/")
-        return URL(string: "https://raw.githubusercontent.com/\(r.owner)/\(r.name)/HEAD/\(encoded)")!
     }
 
     private func fetch(_ url: URL) async throws -> Data { try await githubGET(http, url) }
@@ -214,4 +282,24 @@ public enum ThemesFile {
         let data = try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: url, options: .atomic)
     }
+}
+
+/// One wallpaper the catalog listed when the theme was added or updated.
+public struct InstalledFile: Codable, Equatable, Hashable, Sendable {
+    public var path: String        // "backgrounds/BG1.jpeg"
+    public var sha: String?        // git blob hash; nil when never downloaded
+    public var local: String?      // file name in the theme folder; nil = not kept
+    public var adopted: Bool?      // true = on disk before records existed; never trashed
+
+    public init(path: String, sha: String?, local: String?, adopted: Bool? = nil) {
+        self.path = path; self.sha = sha; self.local = local; self.adopted = adopted
+    }
+}
+
+/// SHA-1 of "blob <count>\0" + data, lowercase hex: git's object id for a file.
+public func gitBlobSHA(_ data: Data) -> String {
+    var h = Insecure.SHA1()
+    h.update(data: Data("blob \(data.count)\0".utf8))
+    h.update(data: data)
+    return h.finalize().map { String(format: "%02x", $0) }.joined()
 }
