@@ -11,6 +11,10 @@ import UserNotifications
     /// The next check, sleeping until it is due. One at a time; cancelled when alerts are turned off.
     private var next: Task<Void, Never>?
     private var subscription: AnyCancellable?
+    /// One check at a time, so two can never post about the same themes.
+    private var checking = false
+    /// A check asked for while one ran; it runs once that one ends.
+    private var checkQueued = false
 
     /// Nil when notifications are unavailable: `UNUserNotificationCenter.current()` crashes outside an app bundle
     /// (for example `swift run`).
@@ -37,16 +41,38 @@ import UserNotifications
     }
 
     /// Force-loads the catalog and posts one notification for themes not announced before, then schedules the
-    /// next check. Does nothing while alerts are off. A failed load marks nothing and retries sooner.
+    /// next check. Does nothing while alerts are off. Themes are marked announced only once the notification is
+    /// posted. A failed load marks nothing and retries sooner. A call while a check runs is folded into one more
+    /// check once it ends.
     func check() async {
+        guard app.discover.follow.alerts else { return }
+        guard !checking else { checkQueued = true; return }
+        checking = true
+        let loaded = await runCheck()
+        checking = false
+        if checkQueued {
+            checkQueued = false
+            if app.discover.follow.alerts { schedule(after: 0) }
+            return
+        }
+        // Turned off during the check: nothing is scheduled (turning alerts on again starts its own check).
+        guard let loaded, !Task.isCancelled, app.discover.follow.alerts else { return }
+        schedule(after: ReleaseSchedule.nextDelay(succeeded: loaded))
+    }
+
+    /// True when the catalog loaded, false when the load failed, nil when alerts were turned off (or the check
+    /// cancelled) part way.
+    private func runCheck() async -> Bool? {
         let discover = app.discover
-        guard discover.follow.alerts else { return }
         let result = await app.catalogStore.load(force: true)
-        // Alerts were turned off (or off and on again, which starts its own check) during the load.
-        guard !Task.isCancelled, discover.follow.alerts else { return }
-        let fresh = discover.alertCheckLoaded(result)
-        if let fresh, !fresh.isEmpty { await post(fresh) }
-        schedule(after: ReleaseSchedule.nextDelay(succeeded: fresh != nil))
+        guard !Task.isCancelled, discover.follow.alerts else { return nil }
+        // Computed against the latest announced set, with no wait before the post; only this check is running.
+        guard let fresh = discover.alertCheckLoaded(result) else { return false }
+        guard !fresh.isEmpty else { return true }
+        let posted = await post(fresh)
+        guard !Task.isCancelled, discover.follow.alerts else { return nil }
+        discover.recordAlertPost(fresh, posted: posted)
+        return true
     }
 
     private func schedule(after delay: TimeInterval) {
@@ -63,15 +89,20 @@ import UserNotifications
         next = nil
     }
 
-    private func post(_ themes: [CatalogTheme]) async {
-        guard let center = Self.center else { return }
+    /// True once macOS has accepted the notification.
+    private func post(_ themes: [CatalogTheme]) async -> Bool {
+        guard let center = Self.center else { return false }
         let content = UNMutableNotificationContent()
         content.title = "New themes from artists you follow"
         content.body = FollowState.alertText(for: themes)
         content.sound = .default
         let request = UNNotificationRequest(identifier: "release-alert-\(UUID().uuidString)", content: content, trigger: nil)
-        do { try await center.add(request) } catch {
+        do {
+            try await center.add(request)
+            return true
+        } catch {
             NSLog("Backgrounds: couldn't post the release alert: \(error)")
+            return false
         }
     }
 

@@ -171,21 +171,20 @@ struct FollowStateTests {
         CatalogLoad(catalog: c, metrics: [:], fromCacheAfterFailure: false, error: nil)
     }
 
-    @Test func alertCheckAnnouncesNewThemesOnce() {
+    @Test func alertCandidatesAreNotMarkedAnnouncedUntilPosted() {
         var f = FollowState()
-        let c1 = catalog(ct("a1", author: "Ann"))
-        f.follow("Ann", catalog: c1)
+        f.follow("Ann", catalog: catalog(ct("a1", author: "Ann")))
         let c2 = catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann"))
-        #expect(f.takeAlerts(from: loaded(c2))?.map(\.slug) == ["a2"])
-        #expect(f.announced == ["a2"])
-        #expect(f.takeAlerts(from: loaded(c2))?.isEmpty == true)
+        #expect(f.alertCandidates(from: loaded(c2))?.map(\.slug) == ["a2"])
+        #expect(f.announced.isEmpty)
+        #expect(f.alertCandidates(from: loaded(c2))?.map(\.slug) == ["a2"])
     }
 
-    @Test func firstAlertCheckFillsKnownAndAnnouncesNothing() {
+    @Test func firstAlertCheckFillsKnownAndOffersNothing() {
         var f = FollowState()
         f.follows = ["ann"]
         let c = catalog(ct("a1", author: "Ann"))
-        #expect(f.takeAlerts(from: loaded(c))?.isEmpty == true)
+        #expect(f.alertCandidates(from: loaded(c))?.isEmpty == true)
         #expect(f.known == ["a1"])
     }
 
@@ -195,10 +194,41 @@ struct FollowStateTests {
         let before = f
         let stale = CatalogLoad(catalog: catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann")), metrics: [:],
                                 fromCacheAfterFailure: true, error: .network("offline"))
-        #expect(f.takeAlerts(from: stale) == nil)
-        #expect(f.takeAlerts(from: CatalogLoad(catalog: nil, metrics: [:], fromCacheAfterFailure: false,
-                                               error: .network("offline"))) == nil)
+        #expect(f.alertCandidates(from: stale) == nil)
+        #expect(f.alertCandidates(from: CatalogLoad(catalog: nil, metrics: [:], fromCacheAfterFailure: false,
+                                                    error: .network("offline"))) == nil)
         #expect(f == before)
+    }
+
+    private func stateWithNewTheme() -> (FollowState, Catalog) {
+        var f = FollowState()
+        f.toggleBookmark("b")
+        f.follow("Ann", catalog: catalog(ct("a1", author: "Ann")))
+        return (f, catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann")))
+    }
+
+    @Test func failedPostAnnouncesNothingAndOffersThemesAgain() throws {
+        var (f, c) = stateWithNewTheme()
+        let candidates = f.alertCandidates(from: loaded(c))
+        let themes = try #require(candidates)
+        let before = f
+        f.recordPost(themes, posted: false)
+        #expect(f == before)
+        #expect(f.alertCandidates(from: loaded(c))?.map(\.slug) == ["a2"])
+    }
+
+    @Test func successfulPostAnnouncesAndKeepsEverythingElse() throws {
+        var (f, c) = stateWithNewTheme()
+        let candidates = f.alertCandidates(from: loaded(c))
+        let themes = try #require(candidates)
+        let before = f
+        f.recordPost(themes, posted: true)
+        #expect(f.announced == ["a2"])
+        #expect(f.bookmarks == before.bookmarks)
+        #expect(f.follows == before.follows)
+        #expect(f.known == before.known)
+        #expect(f.alerts == before.alerts)
+        #expect(f.alertCandidates(from: loaded(c))?.isEmpty == true)
     }
 
     @Test func nextCheckWaitsSixHoursAfterSuccessAndAnHourAfterFailure() {

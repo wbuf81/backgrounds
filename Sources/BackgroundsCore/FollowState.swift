@@ -74,12 +74,20 @@ public struct FollowState: Codable, Equatable, Sendable {
         return fresh
     }
 
-    /// A release-alert check's bookkeeping: on a successful load, notes it and takes the themes to announce.
-    /// A failed load (even one that fell back to the cached copy) returns nil and changes nothing.
-    public mutating func takeAlerts(from load: CatalogLoad) -> [CatalogTheme]? {
+    /// A release-alert check's first step: on a successful load, notes it and returns the new-from-followed themes
+    /// not announced yet. Nothing is marked announced here; see `recordPost`. A failed load (even one that fell
+    /// back to the cached copy) returns nil and changes nothing.
+    public mutating func alertCandidates(from load: CatalogLoad) -> [CatalogTheme]? {
         guard load.error == nil, let catalog = load.catalog else { return nil }
         noteLoad(catalog)
-        return takeUnannounced(catalog)
+        return newFromFollowed(catalog).filter { !announced.contains($0.slug) }
+    }
+
+    /// After posting the notification for `themes`: announced only if it was posted, so a failed post offers them
+    /// again at the next check.
+    public mutating func recordPost(_ themes: [CatalogTheme], posted: Bool) {
+        guard posted else { return }
+        announced.formUnion(themes.map(\.slug))
     }
 
     /// "New theme from A", "2 new themes from A", "3 new themes from A and B", "4 new themes from A and 2 others".

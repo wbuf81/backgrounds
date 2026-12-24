@@ -246,18 +246,26 @@ import Combine
         }
     }
 
-    /// A release-alert check loaded the catalog: shows it, and returns the new themes to announce (marking them
-    /// announced). Nil when the load failed; nothing is marked then.
+    /// A release-alert check loaded the catalog: shows it, notes the load, and returns the themes to announce,
+    /// computed against the latest announced set. Nothing is marked announced; see `recordAlertPost`.
+    /// Nil when the load failed.
     func alertCheckLoaded(_ result: CatalogLoad) -> [CatalogTheme]? {
         guard result.error == nil, let c = result.catalog else { return nil }
         let changed = c != catalog
         apply(result)
         lastLoaded = Date()
         var f = follow
-        let fresh = f.takeAlerts(from: result)
+        let candidates = f.alertCandidates(from: result)
         if f != follow { follow = f }
         if changed { reconcile() }
-        return fresh
+        return candidates
+    }
+
+    /// The notification for `themes` was posted (or not): only a posted one marks them announced.
+    func recordAlertPost(_ themes: [CatalogTheme], posted: Bool) {
+        var f = follow
+        f.recordPost(themes, posted: posted)
+        if f != follow { follow = f }
     }
 
     private static func noticeText(_ error: CatalogError?) -> String {
