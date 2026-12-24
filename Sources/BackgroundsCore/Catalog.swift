@@ -58,10 +58,15 @@ public struct Catalog: Equatable, Sendable {
 
     public static let supportedSchema = 1
 
+    /// Throws `.invalid` when the theme list is missing or not a list, or lists themes of which none can be shown
+    /// (a format change that kept the schema number), so a good cached copy is never replaced by an empty one.
+    /// One unreadable entry is dropped; one unreadable optional field is ignored.
     public static func parse(_ data: Data) throws -> Catalog {
         guard let root = try? JSONDecoder().decode(Root.self, from: data) else { throw CatalogError.invalid }
         guard root.schemaVersion == supportedSchema else { throw CatalogError.unsupportedSchema(root.schemaVersion) }
-        let themes = root.themes.compactMap { $0.entry?.theme }.filter { !$0.archived && !$0.theme.wallpaperPaths.isEmpty }
+        guard let list = root.themes else { throw CatalogError.invalid }
+        let themes = list.compactMap { $0.entry?.theme }.filter { !$0.archived && !$0.theme.wallpaperPaths.isEmpty }
+        if !list.isEmpty && themes.isEmpty { throw CatalogError.invalid }
         return Catalog(generatedAt: root.generatedAt.flatMap(parseDate), themes: themes.map(\.theme))
     }
 
@@ -110,14 +115,15 @@ public struct Catalog: Equatable, Sendable {
     private struct Root: Decodable {
         let schemaVersion: Int
         let generatedAt: String?
-        let themes: [Lenient]
+        /// Nil when missing or not a list.
+        let themes: [Lenient]?
         enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version", generatedAt = "generated_at", themes }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
-            generatedAt = try? c.decodeIfPresent(String.self, forKey: .generatedAt)
-            // Unsupported schemas may not have a decodable theme list; that is reported separately.
-            themes = (try? c.decode([Lenient].self, forKey: .themes)) ?? []
+            generatedAt = c.lenient(String.self, .generatedAt)
+            // Unsupported schemas may not have a decodable theme list; `parse` reports the schema first.
+            themes = try? c.decode([Lenient].self, forKey: .themes)
         }
     }
 
@@ -127,10 +133,30 @@ public struct Catalog: Equatable, Sendable {
         init(from decoder: Decoder) throws { entry = try? Entry(from: decoder) }
     }
 
+    /// One catalog entry. The four required fields must decode; every optional one is read leniently, so a field
+    /// that changes type upstream is treated as missing instead of dropping the theme.
     private struct Entry: Decodable {
-        struct Author: Decodable { let login: String? }
-        struct Backgrounds: Decodable { let has_video: Bool?, total_bytes: Int? }
-        struct Preview: Decodable { let src: String?, thumb: String?, placeholder: String? }
+        struct Author: Decodable {
+            let login: String?
+            init(from decoder: Decoder) throws { login = try decoder.container(keyedBy: AnyKey.self).lenient(String.self, AnyKey("login")) }
+        }
+        struct Backgrounds: Decodable {
+            let has_video: Bool?, total_bytes: Int?
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: AnyKey.self)
+                has_video = c.lenient(Bool.self, AnyKey("has_video"))
+                total_bytes = c.lenient(Int.self, AnyKey("total_bytes"))
+            }
+        }
+        struct Preview: Decodable {
+            let src: String?, thumb: String?, placeholder: String?
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: AnyKey.self)
+                src = c.lenient(String.self, AnyKey("src"))
+                thumb = c.lenient(String.self, AnyKey("thumb"))
+                placeholder = c.lenient(String.self, AnyKey("placeholder"))
+            }
+        }
 
         let slug: String, name: String, repo: String, commit: String
         let author: Author?
@@ -144,6 +170,29 @@ public struct Catalog: Equatable, Sendable {
         let tags: [String]?
         let featured: Bool?
         let archived: Bool?
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: AnyKey.self)
+            slug = try c.decode(String.self, forKey: AnyKey("slug"))
+            name = try c.decode(String.self, forKey: AnyKey("name"))
+            repo = try c.decode(String.self, forKey: AnyKey("repo"))
+            commit = try c.decode(String.self, forKey: AnyKey("commit"))
+            author = c.lenient(Author.self, AnyKey("author"))
+            description = c.lenient(String.self, AnyKey("description"))
+            license = c.lenient(String.self, AnyKey("license"))
+            mode = c.lenient(String.self, AnyKey("mode"))
+            hue = c.lenient(String.self, AnyKey("hue"))
+            colors = c.lenient([String: String].self, AnyKey("colors"))
+            installed_files = c.lenient([String].self, AnyKey("installed_files"))
+            backgrounds = c.lenient(Backgrounds.self, AnyKey("backgrounds"))
+            preview = c.lenient(Preview.self, AnyKey("preview"))
+            pushed_at = c.lenient(String.self, AnyKey("pushed_at"))
+            added_at = c.lenient(String.self, AnyKey("added_at"))
+            stars = c.lenient(Int.self, AnyKey("stars"))
+            tags = c.lenient([String].self, AnyKey("tags"))
+            featured = c.lenient(Bool.self, AnyKey("featured"))
+            archived = c.lenient(Bool.self, AnyKey("archived"))
+        }
 
         /// Nil, dropping the entry, unless the repo parses (see `GitHubRepo.parse`), the commit is a full git id
         /// (it goes into download URLs) and the slug is a plain name (it goes into cache file names and page URLs).
@@ -173,5 +222,21 @@ public struct Catalog: Equatable, Sendable {
                 tags: tags ?? [], featured: featured ?? false)
             return (t, archived ?? false)
         }
+    }
+}
+
+/// A coding key made from any string.
+private struct AnyKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(_ s: String) { stringValue = s }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+private extension KeyedDecodingContainer {
+    /// The value, or nil when it is missing, null or of another type.
+    func lenient<T: Decodable>(_ type: T.Type, _ key: K) -> T? {
+        (try? decodeIfPresent(type, forKey: key)) ?? nil
     }
 }

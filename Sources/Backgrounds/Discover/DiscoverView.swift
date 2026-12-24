@@ -49,6 +49,12 @@ struct DiscoverView: View {
             }
         case .needsAppUpdate:
             state("Discover needs a newer version of Backgrounds.") { browserButton }
+        case .ready where discover.catalog?.themes.isEmpty ?? true:
+            // Nothing to search or filter: the catalog itself is empty.
+            state("The marketplace catalog has no themes right now.") {
+                Button("Retry") { discover.refresh() }.buttonStyle(PanelButtonStyle(primary: true))
+                browserButton
+            }
         case .ready:
             VStack(spacing: 0) {
                 if let notice = discover.notice { noticeBar(notice) }

@@ -54,3 +54,27 @@ import Foundation
     #expect(m["kanso"] == InstallMetrics(total: 9, week: 2, month: 5))
     #expect(Catalog.parseMetrics(Data("nope".utf8)).isEmpty)
 }
+
+@Test func aThemeListThatIsMissingMistypedOrAllUnreadableIsInvalid() {
+    for bad in [#"{"schema_version":1}"#, #"{"schema_version":1,"themes":"x"}"#, #"{"schema_version":1,"themes":{}}"#,
+                #"{"schema_version":1,"themes":[{"slug":1},{"title":"renamed"}]}"#] {
+        #expect(throws: CatalogError.invalid, "\(bad)") { try Catalog.parse(Data(bad.utf8)) }
+    }
+    // An unsupported schema is still reported as such, whatever its theme list looks like.
+    #expect(throws: CatalogError.unsupportedSchema(2)) { try Catalog.parse(Data(#"{"schema_version":2}"#.utf8)) }
+    // An empty list is a valid, empty catalog.
+    #expect((try? Catalog.parse(Data(#"{"schema_version":1,"themes":[]}"#.utf8)))?.themes.isEmpty == true)
+}
+
+@Test func aRetypedOptionalFieldDropsOnlyThatField() throws {
+    let json = """
+    {"schema_version":1,"themes":[{"slug":"t","name":"T","repo":"https://github.com/o/t",
+      "commit":"0123456789abcdef0123456789abcdef01234567","installed_files":["backgrounds/a.png"],
+      "stars":"41","tags":"dark","featured":"yes","author":"o","backgrounds":{"total_bytes":"big","has_video":true},
+      "preview":{"thumb":5,"src":"https://cdn.example.com/p.webp"}}]}
+    """
+    let t = try #require(try Catalog.parse(Data(json.utf8)).theme(slug: "t"))
+    #expect(t.stars == 0 && t.tags.isEmpty && !t.featured && t.author == "o")
+    #expect(t.hasVideo && t.totalBytes == 0)
+    #expect(t.thumb == nil && t.preview?.absoluteString == "https://cdn.example.com/p.webp")
+}
