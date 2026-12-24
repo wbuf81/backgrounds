@@ -171,10 +171,20 @@ public actor ThemeInstaller {
     }
 
     public static func rawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL {
-        let encoded = path.split(separator: "/").map {
-            String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String($0)
-        }.joined(separator: "/")
+        let encoded = path.split(separator: "/").map(encodeComponent).joined(separator: "/")
         return URL(string: "https://raw.githubusercontent.com/\(repo.owner)/\(repo.name)/\(ref)/\(encoded)")!
+    }
+
+    /// `rawURL` without force-unwrapping: owner, name, ref and every path component percent-encoded.
+    /// Nil only if no URL can be made; same result as `rawURL` for ordinary repos and refs.
+    static func checkedRawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL? {
+        let comps = [repo.owner, repo.name, ref] + path.split(separator: "/").map(String.init)
+        guard !comps.contains(where: \.isEmpty) else { return nil }
+        return URL(string: "https://raw.githubusercontent.com/" + comps.map(encodeComponent).joined(separator: "/"))
+    }
+
+    private static func encodeComponent<S: StringProtocol>(_ s: S) -> String {
+        String(s).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? String(s)
     }
 
     // MARK: - Internals
@@ -278,6 +288,30 @@ public enum ThemesFile {
         let key = source == "bjarneo" ? normKey(folder) : folder
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(meta))
         bySource[key] = encoded
+        all[source] = bySource
+        let data = try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: url, options: .atomic)
+    }
+
+    /// Changes one theme's entry in place: decodes it as `ThemeMeta`, applies `change`, and writes back only the
+    /// keys `ThemeMeta` encodes, so other entries and keys `ThemeMeta` doesn't model are kept.
+    /// Throws `UpdateError.themeMissing` (writing nothing) when themes.json or the entry is missing or unreadable.
+    public static func update(root: URL, source: String, folder: String, _ change: (inout ThemeMeta) -> Void) throws {
+        let url = root.appendingPathComponent("themes.json")
+        let key = source == "bjarneo" ? normKey(folder) : folder
+        guard let raw = try? Data(contentsOf: url),
+              var all = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+              var bySource = all[source] as? [String: Any],
+              var entry = bySource[key] as? [String: Any],
+              let before = try? JSONDecoder().decode(ThemeMeta.self, from: JSONSerialization.data(withJSONObject: entry))
+        else { throw UpdateError.themeMissing }
+        var after = before
+        change(&after)
+        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(before)) as? [String: Any] ?? [:]
+        let new = try JSONSerialization.jsonObject(with: JSONEncoder().encode(after)) as? [String: Any] ?? [:]
+        for k in old.keys where new[k] == nil { entry.removeValue(forKey: k) }
+        for (k, v) in new { entry[k] = v }
+        bySource[key] = entry
         all[source] = bySource
         let data = try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: url, options: .atomic)

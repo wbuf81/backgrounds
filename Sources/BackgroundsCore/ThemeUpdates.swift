@@ -64,8 +64,9 @@ public enum ThemeUpdates {
     /// Pure comparison of records against the new commit. `hashes` is repo path → blob sha at
     /// `entry.commit`, or nil when the tree could not be fetched (then only added/removed count).
     /// Compares against the records, never the disk, so a file the user deleted does not come back.
+    /// A theme that is not updatable is always current, whatever its records say.
     public static func status(theme: Theme, entry: CatalogTheme, hashes: [String: String]?) -> UpdateStatus {
-        if theme.commit == entry.commit { return .current }
+        if !isUpdatable(theme) || theme.commit == entry.commit { return .current }
         guard let files = theme.files else { return .needsAdoption }
         let upstream = Set(entry.wallpaperPaths)
         let recorded = Set(files.map(\.path))
@@ -80,6 +81,11 @@ public enum ThemeUpdates {
             }.map(\.path)).sorted()
         }
         return diff.isEmpty ? .commitOnly : .available(diff)
+    }
+
+    /// A full git commit id: exactly 40 lowercase hex characters. Checked before a commit goes into any URL.
+    public static func isValidCommit(_ commit: String) -> Bool {
+        commit.utf8.count == 40 && commit.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
     /// Records for a pre-release Discover theme: local files whose names match catalog wallpapers
@@ -115,6 +121,7 @@ public actor TreeHashes {
     /// Blob sha by path for `backgrounds/` at a commit: one api.github.com call, cached on disk per commit.
     /// A truncated tree is an error, never a partial answer.
     public func hashes(repo: GitHubRepo, commit: String) async throws -> [String: String] {
+        guard ThemeUpdates.isValidCommit(commit) else { throw UpdateError.invalidCommit }
         let id = "\(repo.owner)/\(repo.name)@\(commit)".lowercased()
         if let hit = memory[id] { return hit }
         let file = cacheFile(repo: repo, commit: commit)
@@ -122,7 +129,11 @@ public actor TreeHashes {
             memory[id] = cached
             return cached
         }
-        let url = URL(string: "https://api.github.com/repos/\(repo.owner)/\(repo.name)/git/trees/\(commit)?recursive=1")!
+        let segment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        guard let owner = repo.owner.addingPercentEncoding(withAllowedCharacters: segment),
+              let name = repo.name.addingPercentEncoding(withAllowedCharacters: segment),
+              let url = URL(string: "https://api.github.com/repos/\(owner)/\(name)/git/trees/\(commit)?recursive=1")
+        else { throw InstallError.notFound }
         let data = try await githubGET(http, url)
         struct Tree: Decodable {
             struct Item: Decodable { let path: String; let type: String; let sha: String }
@@ -147,5 +158,208 @@ public actor TreeHashes {
         let raw = "\(repo.owner)_\(repo.name)_\(commit)".lowercased()
         let safe = String(raw.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." ? $0 : "-" })
         return cacheDir.appendingPathComponent("tree-\(safe).json")
+    }
+}
+
+public enum UpdateError: Error, Equatable, Sendable {
+    /// The theme was not added through Discover (or is bjarneo's), so the app never changes it.
+    case notUpdatable
+    /// The catalog's commit is not a 40-character lowercase hex id.
+    case invalidCommit
+    /// themes.json has no readable entry for the theme.
+    case themeMissing
+    /// The theme's folder is not in the library.
+    case folderMissing
+    /// A repo path that can't be turned into a download URL.
+    case badPath(String)
+
+    public var message: String {
+        switch self {
+        case .notUpdatable: "This theme wasn't added through Discover, so it can't be updated"
+        case .invalidCommit: "The marketplace listed a commit Backgrounds doesn't understand"
+        case .themeMissing: "This theme isn't recorded in themes.json"
+        case .folderMissing: "This theme's folder is missing from the library"
+        case .badPath(let p): "Couldn't download \(p)"
+        }
+    }
+}
+
+/// What an update did: files actually added, replaced and moved to the Trash.
+public struct UpdateSummary: Equatable, Sendable {
+    public let added: Int, changed: Int, removed: Int
+
+    public init(added: Int, changed: Int, removed: Int) {
+        self.added = added; self.changed = changed; self.removed = removed
+    }
+
+    /// "3 new, 1 changed, 1 removed", leaving out zero parts.
+    public var message: String {
+        let parts = [(added, "new"), (changed, "changed"), (removed, "removed")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        return parts.isEmpty ? "no wallpapers changed" : parts.joined(separator: ", ")
+    }
+}
+
+/// Moves a file to the Trash. Injectable so tests never touch the real one.
+public protocol Trasher: Sendable { func trash(_ url: URL) throws }
+
+public struct FinderTrasher: Trasher {
+    public init() {}
+    public func trash(_ url: URL) throws { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+}
+
+/// Changes an updatable theme's folder and records to match a newer catalog commit.
+/// Only files with a record are ever replaced or trashed; every other file in the folder is left alone.
+public actor ThemeUpdater {
+    private let root: URL
+    private let http: HTTPClient
+    private let trasher: Trasher
+
+    public init(root: URL, http: HTTPClient = URLSessionHTTPClient(), trasher: Trasher = FinderTrasher()) {
+        self.root = root
+        self.http = http
+        self.trasher = trasher
+    }
+
+    /// Writes records for a pre-release Discover theme and records the catalog commit. No downloads.
+    public func adopt(theme: Theme, entry: CatalogTheme) throws {
+        try Self.check(theme, entry)
+        let records = ThemeUpdates.adoptionRecords(theme: theme, entry: entry, root: root)
+        try ThemesFile.update(root: root, source: theme.source, folder: theme.folder) { m in
+            m.slug = entry.slug; m.commit = entry.commit; m.files = records
+        }
+    }
+
+    /// Records the new commit only.
+    public func recordCommit(theme: Theme, entry: CatalogTheme) throws {
+        try Self.check(theme, entry)
+        try ThemesFile.update(root: root, source: theme.source, folder: theme.folder) { m in
+            m.slug = entry.slug; m.commit = entry.commit
+        }
+    }
+
+    /// Downloads added and changed files to a staging folder first, then moves them in, trashes
+    /// removed ones, and rewrites the records. Throws with nothing changed if any download fails.
+    ///
+    /// - A changed file replaces its recorded local name (bringing it back if the user deleted it), so its
+    ///   relPath and any "Skip in rotation" choice survive. If the new version is not an image, the old file stays.
+    /// - An added file, or a changed one that was not kept before, gets a name no file in the folder
+    ///   (or record) has, compared without case.
+    /// - A removed file goes to the Trash unless it was adopted; either way its record is dropped.
+    /// - If moving, trashing or writing themes.json fails, moved files are put back and the records are left
+    ///   as they were. A file already handed to the Trash stays there; its record then reads as user-deleted.
+    public func apply(_ diff: UpdateDiff, theme: Theme, entry: CatalogTheme) async throws -> UpdateSummary {
+        try Self.check(theme, entry)
+        let fm = FileManager.default
+        let dir = root.appendingPathComponent(theme.source).appendingPathComponent(theme.folder)
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { throw UpdateError.folderMissing }
+        guard let meta = MetaIndex.load(from: root.appendingPathComponent("themes.json"))
+            .meta(source: theme.source, folder: theme.folder) else { throw UpdateError.themeMissing }
+
+        let fetchPaths = Self.unique(diff.added + diff.changed)
+        var urls: [URL] = []
+        for path in fetchPaths {
+            guard let url = ThemeInstaller.checkedRawURL(entry.repo, ref: entry.commit, path: path) else {
+                throw UpdateError.badPath(path)
+            }
+            urls.append(url)
+        }
+
+        // 1. Download everything. The theme folder is not touched until every download has succeeded.
+        let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)")
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        struct Fetched { let sha: String; let isImage: Bool; let staged: URL }
+        var fetched: [String: Fetched] = [:]
+        for (i, path) in fetchPaths.enumerated() {
+            try Task.checkCancellation()
+            let data = try await githubGET(http, urls[i])
+            let staged = staging.appendingPathComponent("new-\(i)")
+            try data.write(to: staged)
+            fetched[path] = Fetched(sha: gitBlobSHA(data), isImage: ThemeInstaller.isImage(data), staged: staged)
+        }
+        try Task.checkCancellation()
+
+        // 2. Plan. Names are only listed, never opened, so files without a record are never read.
+        var records = meta.files ?? []
+        var index: [String: Int] = [:]
+        for (i, r) in records.enumerated() where index[r.path] == nil { index[r.path] = i }
+        var taken = Set(try fm.contentsOfDirectory(atPath: dir.path).map { $0.lowercased() })
+        taken.formUnion(records.compactMap { $0.local?.lowercased() })
+        struct Placement { let staged: URL; let dest: URL; let replaces: Bool }
+        var placements: [Placement] = []
+        var added = 0, changed = 0
+
+        for path in fetchPaths {
+            guard let f = fetched[path] else { continue }
+            var r = index[path].map { records[$0] } ?? InstalledFile(path: path, sha: nil, local: nil)
+            if let local = r.local {
+                if f.isImage {
+                    placements.append(Placement(staged: f.staged, dest: dir.appendingPathComponent(local), replaces: true))
+                    changed += 1
+                }
+            } else if f.isImage, let name = ThemeInstaller.localName(for: path, taken: taken) {
+                taken.insert(name.lowercased())
+                placements.append(Placement(staged: f.staged, dest: dir.appendingPathComponent(name), replaces: false))
+                r.local = name
+                r.adopted = nil
+                added += 1
+            }
+            r.sha = f.sha
+            if let i = index[path] { records[i] = r } else { index[path] = records.count; records.append(r) }
+        }
+
+        let upstream = Set(entry.wallpaperPaths)
+        let destinations = Set(placements.map { $0.dest.lastPathComponent.lowercased() })
+        var dropped: Set<String> = []
+        var toTrash: [URL] = []
+        for path in Self.unique(diff.removed) where !upstream.contains(path) && fetched[path] == nil {
+            guard let i = index[path] else { continue }
+            dropped.insert(path)
+            let r = records[i]
+            guard let local = r.local, r.adopted != true, !destinations.contains(local.lowercased()) else { continue }
+            let url = dir.appendingPathComponent(local)
+            if fm.fileExists(atPath: url.path) { toTrash.append(url) }
+        }
+        records.removeAll { dropped.contains($0.path) }
+
+        // 3. Move into place, trash, then write themes.json; undo the moves if any of it fails.
+        enum Step { case placed(URL, back: URL), backedUp(URL, backup: URL) }
+        var steps: [Step] = []
+        do {
+            for (i, p) in placements.enumerated() {
+                if p.replaces && fm.fileExists(atPath: p.dest.path) {
+                    let backup = staging.appendingPathComponent("old-\(i)")
+                    try fm.moveItem(at: p.dest, to: backup)
+                    steps.append(.backedUp(p.dest, backup: backup))
+                }
+                try fm.moveItem(at: p.staged, to: p.dest)   // fails rather than overwrite an existing file
+                steps.append(.placed(p.dest, back: p.staged))
+            }
+            for url in toTrash { try trasher.trash(url) }
+            let final = records
+            try ThemesFile.update(root: root, source: theme.source, folder: theme.folder) { m in
+                m.slug = entry.slug; m.commit = entry.commit; m.files = final
+            }
+        } catch {
+            for step in steps.reversed() {
+                switch step {
+                case .placed(let url, let back): try? fm.moveItem(at: url, to: back)
+                case .backedUp(let url, let backup): try? fm.moveItem(at: backup, to: url)
+                }
+            }
+            throw error
+        }
+        return UpdateSummary(added: added, changed: changed, removed: toTrash.count)
+    }
+
+    private static func check(_ theme: Theme, _ entry: CatalogTheme) throws {
+        guard ThemeUpdates.isUpdatable(theme) else { throw UpdateError.notUpdatable }
+        guard ThemeUpdates.isValidCommit(entry.commit) else { throw UpdateError.invalidCommit }
+    }
+
+    private static func unique(_ paths: [String]) -> [String] {
+        var seen: Set<String> = []
+        return paths.filter { seen.insert($0).inserted }
     }
 }
