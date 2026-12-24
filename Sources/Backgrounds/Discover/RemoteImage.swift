@@ -178,11 +178,13 @@ struct RemoteViewer: View {
         preview = nil
         failed = false
         // The viewer was asked for, so it doesn't queue behind the page's thumbnails.
-        guard let file = try? await model.remoteFiles.file(for: url, key: key) else {
-            if !Task.isCancelled { failed = true }
-            return
-        }
-        preview = await model.thumbs.thumbnail(for: file, maxPixel: DiscoverModel.wallpaperPixels)
+        // Every await is followed by a cancellation check, so a load the user paged away from writes nothing.
+        let downloaded = try? await model.remoteFiles.file(for: url, key: key)
+        guard !Task.isCancelled else { return }
+        guard let file = downloaded else { failed = true; return }
+        let thumb = await model.thumbs.thumbnail(for: file, maxPixel: DiscoverModel.wallpaperPixels)
+        guard !Task.isCancelled else { return }
+        preview = thumb
         let original = await Task.detached(priority: .userInitiated) { () -> CGImage? in
             guard let src = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
             return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
