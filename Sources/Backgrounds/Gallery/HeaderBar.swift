@@ -95,6 +95,10 @@ struct HeaderControls: View {
     @ObservedObject var model: AppModel
     var searchFocused: FocusState<Bool>.Binding
 
+    /// Added to the toolbar's own margin so the last button sits as far from the window's right edge
+    /// as the close button sits from its left edge (scripts/check_layout.sh measures both).
+    static let trailingInset: CGFloat = 14
+
     var body: some View {
         HStack(spacing: 10) {
             if model.screen == .library {
@@ -117,6 +121,7 @@ struct HeaderControls: View {
                 .help("Settings (⌘,)")
         }
         .fixedSize()
+        .padding(.trailing, Self.trailingInset)
     }
 
     private func updateMenu(_ u: AvailableUpdate) -> some View {
@@ -209,6 +214,7 @@ private struct SearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Palette.faint)
+                .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain).font(.system(size: 13.5))
                 .focused(focused)
