@@ -143,11 +143,14 @@ struct DiscoverThemeView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             section("Theme by") {
-                Button { discover.showAuthor(theme.author) } label: {
-                    Text(theme.author).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+                VStack(alignment: .leading, spacing: 10) {
+                    Button { discover.showAuthor(theme.author) } label: {
+                        Text(theme.author).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+                    }
+                    .buttonStyle(.plain)
+                    .help("See every theme by \(theme.author)")
+                    FollowButton(discover: discover, login: theme.author)
                 }
-                .buttonStyle(.plain)
-                .help("See every theme by \(theme.author)")
             }
             divider
             section("About") {
@@ -284,6 +287,34 @@ struct DiscoverThemeView: View {
         .frame(height: 560)
         .blur(radius: 40)
         .allowsHitTesting(false)
+    }
+}
+
+/// Follow <artist> / Following. Shared by the Discover theme page and the Library theme page's About sidebar.
+struct FollowButton: View {
+    @ObservedObject var discover: DiscoverModel
+    let login: String
+
+    var body: some View {
+        let on = discover.isFollowing(login)
+        Button { discover.toggleFollow(login) } label: {
+            Label(on ? "Following" : "Follow \(login)", systemImage: on ? "checkmark" : "plus")
+        }
+        .buttonStyle(PanelButtonStyle(primary: !on))
+        .help(on ? "Stop following \(login)" : "Mark \(login)'s new themes in Discover, and optionally get notified")
+        .accessibilityLabel(on ? "Following \(login)" : "Follow \(login)")
+        .accessibilityHint(on ? "Stops following" : "")
+    }
+}
+
+/// The Follow button, only when the catalog shown or cached lists a theme by this login (it never fetches one).
+struct CatalogFollowButton: View {
+    @ObservedObject var discover: DiscoverModel
+    let login: String
+    var padding = EdgeInsets()
+
+    var body: some View {
+        if discover.hasThemes(by: login) { FollowButton(discover: discover, login: login).padding(padding) }
     }
 }
 

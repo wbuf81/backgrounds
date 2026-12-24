@@ -7,6 +7,8 @@ struct DiscoverCard: View {
     let inLibrary: Bool
     let hasUpdate: Bool
     let bookmarked: Bool
+    /// New from an artist the user follows, not yet seen.
+    var isNew = false
     let onOpen: () -> Void
     let onBookmark: () -> Void
     @State private var hovering = false
@@ -47,22 +49,25 @@ struct DiscoverCard: View {
         )
         .overlay(alignment: .topLeading) { bookmarkButton.padding(10) }
         .overlay(alignment: .topTrailing) {
-            // An update matters more than already having the theme.
-            if hasUpdate || inLibrary {
-                Label(hasUpdate ? "Update available" : "In library",
-                      systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "checkmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .foregroundStyle(Palette.text)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .background(Color(hex: "#0a0a0c").opacity(0.62), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
-                    .padding(10)
-                    .accessibilityHidden(true)
+            HStack(spacing: 6) {
+                if isNew { newBadge }
+                // An update matters more than already having the theme.
+                if hasUpdate || inLibrary {
+                    Label(hasUpdate ? "Update available" : "In library",
+                          systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "checkmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .foregroundStyle(Palette.text)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(Color(hex: "#0a0a0c").opacity(0.62), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
+                }
             }
+            .padding(10)
+            .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(theme.name) by \(theme.author), \(count) wallpapers, \(theme.stars) stars\(hasUpdate ? ", update available" : inLibrary ? ", in library" : "")\(bookmarked ? ", bookmarked" : "")")
+        .accessibilityLabel("\(theme.name) by \(theme.author), \(count) wallpapers, \(theme.stars) stars\(isNew ? ", new from an artist you follow" : "")\(hasUpdate ? ", update available" : inLibrary ? ", in library" : "")\(bookmarked ? ", bookmarked" : "")")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
         .accessibilityAction(named: bookmarked ? "Remove Bookmark" : "Bookmark") { onBookmark() }
@@ -79,6 +84,16 @@ struct DiscoverCard: View {
         .onHover { h in
             withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) { hovering = h }
         }
+    }
+
+    private var newBadge: some View {
+        Text("NEW")
+            .font(.system(size: 10.5, weight: .bold)).tracking(0.8)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(.black)
+            .background(Color(hex: "#8fd19e"), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.25)))
+            .help("New from an artist you follow")
     }
 
     /// Shown on hover, and always once bookmarked or while VoiceOver is on.

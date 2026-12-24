@@ -74,6 +74,14 @@ public struct FollowState: Codable, Equatable, Sendable {
         return fresh
     }
 
+    /// A release-alert check's bookkeeping: on a successful load, notes it and takes the themes to announce.
+    /// A failed load (even one that fell back to the cached copy) returns nil and changes nothing.
+    public mutating func takeAlerts(from load: CatalogLoad) -> [CatalogTheme]? {
+        guard load.error == nil, let catalog = load.catalog else { return nil }
+        noteLoad(catalog)
+        return takeUnannounced(catalog)
+    }
+
     /// "New theme from A", "2 new themes from A", "3 new themes from A and B", "4 new themes from A and 2 others".
     public static func alertText(for themes: [CatalogTheme]) -> String {
         guard !themes.isEmpty else { return "" }
@@ -89,4 +97,32 @@ public struct FollowState: Codable, Equatable, Sendable {
         }
         return themes.count == 1 ? "New theme from \(who)" : "\(themes.count) new themes from \(who)"
     }
+}
+
+/// The new-from-followed themes the Following view has shown since it was opened. They are marked seen when the
+/// user leaves it (turns the filter off, switches to the Library or closes the window), not as the grid scrolls.
+public struct FollowingVisit: Equatable, Sendable {
+    public private(set) var shown: Set<String> = []
+
+    public init() {}
+
+    /// Notes which of `visible` (the grid as the Following view shows it) are in `new`.
+    public mutating func record(visible: [CatalogTheme], new: Set<String>) {
+        guard !new.isEmpty else { return }
+        shown.formUnion(visible.lazy.map(\.slug).filter(new.contains))
+    }
+
+    /// Ends the visit: the slugs to mark seen. The next visit starts empty.
+    public mutating func end() -> Set<String> {
+        defer { shown = [] }
+        return shown
+    }
+}
+
+/// When release alerts check the marketplace again.
+public enum ReleaseSchedule {
+    public static let interval: TimeInterval = 21600
+    public static let retryAfterFailure: TimeInterval = 3600
+
+    public static func nextDelay(succeeded: Bool) -> TimeInterval { succeeded ? interval : retryAfterFailure }
 }

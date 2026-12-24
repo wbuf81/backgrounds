@@ -295,6 +295,10 @@ private struct DiscoverControls: View {
             Toggle(isOn: o.newOnly) { Label("New", systemImage: "sparkles") }
             Toggle(isOn: o.updatesOnly) { Label("Updates Available", systemImage: "arrow.triangle.2.circlepath") }
             Toggle(isOn: o.bookmarkedOnly) { Label("Bookmarked", systemImage: "bookmark") }
+            Toggle(isOn: o.followingOnly) {
+                let n = discover.newFromFollowed.count
+                Label(n > 0 ? "Following · \(n) new" : "Following", systemImage: "person.2")
+            }
             Divider()
             Picker("Library", selection: o.presence) {
                 Text("In Library or Not").tag(LibraryPresence.any)
@@ -324,7 +328,7 @@ private struct DiscoverControls: View {
         }
         .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(count > 0 ? "Filters, \(count) active" : "Filter")
-        .help("Filter by appearance, featured, new, library or color")
+        .help("Filter by appearance, featured, new, bookmarks, artists you follow, library or color")
     }
 
     /// The link box, behind a button so the toolbar fits the narrowest window.

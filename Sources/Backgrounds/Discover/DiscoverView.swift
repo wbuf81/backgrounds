@@ -26,7 +26,15 @@ struct DiscoverView: View {
                 }
             }
         }
-        .onAppear { discover.appear() }
+        .onAppear {
+            discover.onScreen = true
+            discover.appear()
+        }
+        // Switching to the Library or closing the window leaves the Following view.
+        .onDisappear { discover.leftDiscover() }
+        .task(id: discover.options.followingOnly) {
+            if discover.options.followingOnly { await discover.refreshAlertPermission() }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -51,12 +59,17 @@ struct DiscoverView: View {
 
     private var grid: some View {
         let themes = discover.visible
+        let following = discover.options.followingOnly
+        let barAbove = following || (discover.options.updatesOnly && !themes.isEmpty)
         return ScrollViewReader { proxy in
             ScrollView {
                 Color.clear.frame(height: 0).id(Self.top)
+                if following { followingBar }
                 if discover.options.updatesOnly && !themes.isEmpty { updateAllBar }
                 if themes.isEmpty {
-                    if discover.options.bookmarkedOnly && discover.bookmarkedCount == 0 {
+                    if following && discover.follow.follows.isEmpty {
+                        noFollows.padding(.vertical, 90)
+                    } else if discover.options.bookmarkedOnly && discover.bookmarkedCount == 0 {
                         noBookmarks.padding(.vertical, 90)
                     } else {
                         noMatches.padding(.vertical, 90)
@@ -67,11 +80,12 @@ struct DiscoverView: View {
                             DiscoverCard(theme: t, inLibrary: discover.isInLibrary(t),
                                          hasUpdate: discover.updates[t.slug] != nil,
                                          bookmarked: discover.isBookmarked(t.slug),
+                                         isNew: discover.newFromFollowed.contains(t.slug),
                                          onOpen: { discover.open(t.slug) },
                                          onBookmark: { discover.toggleBookmark(t.slug) })
                         }
                     }
-                    .padding(.horizontal, 32).padding(.top, discover.options.updatesOnly ? 0 : 18).padding(.bottom, 40)
+                    .padding(.horizontal, 32).padding(.top, barAbove ? 0 : 18).padding(.bottom, 40)
                     .frame(maxWidth: 1680)
                     .frame(maxWidth: .infinity)
                 }
@@ -108,6 +122,26 @@ struct DiscoverView: View {
         .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 14)
         .frame(maxWidth: 1680)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Above the grid while the Following filter is on: what's new, and the release-alert switch.
+    private var followingBar: some View {
+        let n = discover.newFromFollowed.count
+        return HStack(alignment: .top, spacing: 16) {
+            Text(n == 0 ? "Nothing new from the artists you follow" : "\(n) new theme\(n == 1 ? "" : "s") from artists you follow")
+                .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.muted)
+            Spacer(minLength: 12)
+            ReleaseAlertsToggle(discover: discover).toggleStyle(.switch).controlSize(.small)
+        }
+        .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 14)
+        .frame(maxWidth: 1680)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var noFollows: some View {
+        Text("You don't follow anyone yet. Open a theme and click Follow to see the artist's new themes here.")
+            .font(.system(size: 14)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
     }
 
     private var noBookmarks: some View {
@@ -209,5 +243,39 @@ struct DiscoverView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line2))
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+/// "Notify me about new themes from artists I follow" and its hint, at the top of the Following view.
+/// Turning it on asks for notification permission. Settings shows the same switch and hint as form rows.
+struct ReleaseAlertsToggle: View {
+    @ObservedObject var discover: DiscoverModel
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Toggle(Self.title, isOn: Self.isOn(discover)).disabled(discover.follow.follows.isEmpty)
+            ReleaseAlertsHint(discover: discover)
+        }
+    }
+
+    static let title = "Notify me about new themes from artists I follow"
+
+    static func isOn(_ discover: DiscoverModel) -> Binding<Bool> {
+        Binding(get: { discover.follow.alerts }, set: { on in Task { await discover.setAlerts(on) } })
+    }
+}
+
+/// Why the release-alert switch is off or can't do anything: no follows, or notifications turned off.
+struct ReleaseAlertsHint: View {
+    @ObservedObject var discover: DiscoverModel
+
+    var body: some View {
+        if discover.follow.follows.isEmpty {
+            Text("Follow an artist first").font(.callout).foregroundStyle(.secondary)
+        } else if discover.alertsDenied {
+            Label("Notifications are turned off for Backgrounds in System Settings.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.callout).foregroundStyle(Color(hex: "#e5b567"))
+        }
     }
 }

@@ -55,6 +55,14 @@ struct AboutPanel: View {
     // MARK: - Sections
 
     private func authorSection(_ repo: GitHubRepo) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            authorLink(repo)
+            CatalogFollowButton(discover: model.discover, login: repo.owner,
+                                padding: EdgeInsets(top: 0, leading: 16, bottom: 16, trailing: 16))
+        }
+    }
+
+    private func authorLink(_ repo: GitHubRepo) -> some View {
         let owner = info?.ownerURL ?? URL(string: "https://github.com/\(repo.owner)")!
         return Link(destination: owner) {
             HStack(spacing: 12) {

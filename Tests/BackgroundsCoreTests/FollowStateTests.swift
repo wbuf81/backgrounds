@@ -164,4 +164,59 @@ struct FollowStateTests {
         f.announced = ["x"]
         #expect(try JSONDecoder().decode(FollowState.self, from: JSONEncoder().encode(f)) == f)
     }
+
+    // MARK: Release alerts
+
+    private func loaded(_ c: Catalog) -> CatalogLoad {
+        CatalogLoad(catalog: c, metrics: [:], fromCacheAfterFailure: false, error: nil)
+    }
+
+    @Test func alertCheckAnnouncesNewThemesOnce() {
+        var f = FollowState()
+        let c1 = catalog(ct("a1", author: "Ann"))
+        f.follow("Ann", catalog: c1)
+        let c2 = catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann"))
+        #expect(f.takeAlerts(from: loaded(c2))?.map(\.slug) == ["a2"])
+        #expect(f.announced == ["a2"])
+        #expect(f.takeAlerts(from: loaded(c2))?.isEmpty == true)
+    }
+
+    @Test func firstAlertCheckFillsKnownAndAnnouncesNothing() {
+        var f = FollowState()
+        f.follows = ["ann"]
+        let c = catalog(ct("a1", author: "Ann"))
+        #expect(f.takeAlerts(from: loaded(c))?.isEmpty == true)
+        #expect(f.known == ["a1"])
+    }
+
+    @Test func failedAlertCheckMarksNothing() {
+        var f = FollowState()
+        f.follow("Ann", catalog: catalog(ct("a1", author: "Ann")))
+        let before = f
+        let stale = CatalogLoad(catalog: catalog(ct("a1", author: "Ann"), ct("a2", author: "Ann")), metrics: [:],
+                                fromCacheAfterFailure: true, error: .network("offline"))
+        #expect(f.takeAlerts(from: stale) == nil)
+        #expect(f.takeAlerts(from: CatalogLoad(catalog: nil, metrics: [:], fromCacheAfterFailure: false,
+                                               error: .network("offline"))) == nil)
+        #expect(f == before)
+    }
+
+    @Test func nextCheckWaitsSixHoursAfterSuccessAndAnHourAfterFailure() {
+        #expect(ReleaseSchedule.nextDelay(succeeded: true) == 21600)
+        #expect(ReleaseSchedule.nextDelay(succeeded: false) == 3600)
+    }
+
+    @Test func leavingFollowingMarksOnlyNewThemesThatWereShown() {
+        var visit = FollowingVisit()
+        visit.record(visible: [ct("a2"), ct("old")], new: ["a2", "a3"])
+        visit.record(visible: [ct("a3")], new: ["a2", "a3"])
+        #expect(visit.end() == ["a2", "a3"])
+        #expect(visit.end().isEmpty)
+    }
+
+    @Test func leavingFollowingWithoutShowingAnythingMarksNothing() {
+        var visit = FollowingVisit()
+        visit.record(visible: [ct("old")], new: ["a2"])
+        #expect(visit.end().isEmpty)
+    }
 }

@@ -81,6 +81,7 @@ struct SettingsView: View {
                 Text("Once a day, Backgrounds asks GitHub for its latest release. Nothing about you or your library is sent. To update, download the new version and drag it into Applications, replacing the old one.")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            ReleaseAlertsSection(discover: model.discover)
             Section("Theme pages") {
                 Toggle("Show GitHub info", isOn: $showRepoInfo)
                 Text("Theme pages show the author, description, stars and license from the theme's GitHub repo. Backgrounds looks each repo up at most once a day and remembers it. Turn this off to keep theme pages offline.")
@@ -91,5 +92,21 @@ struct SettingsView: View {
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// Release alerts: off by default; while on, Backgrounds checks the marketplace in the background.
+private struct ReleaseAlertsSection: View {
+    @ObservedObject var discover: DiscoverModel
+
+    var body: some View {
+        Section("Discover") {
+            Toggle(ReleaseAlertsToggle.title, isOn: ReleaseAlertsToggle.isOn(discover))
+                .disabled(discover.follow.follows.isEmpty)
+            ReleaseAlertsHint(discover: discover)
+            Text("While this is on, Backgrounds checks the marketplace when it starts and every six hours, even from the menu bar, and tells you when an artist you follow publishes a theme. While it's off, Backgrounds only goes online for the marketplace when you open Discover.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .task { await discover.refreshAlertPermission() }
     }
 }

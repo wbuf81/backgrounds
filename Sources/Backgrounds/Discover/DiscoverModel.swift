@@ -33,6 +33,7 @@ import Combine
             // Tree hashes and quiet writes are tried at most once per theme per catalog.
             treeAttempts = [:]
             writeAttempts = []
+            authors = Set(catalog?.themes.map { $0.author.lowercased() } ?? [])
             refilter()
         }
     }
@@ -48,6 +49,7 @@ import Combine
         didSet {
             settings.discoverOptions = options
             refilter()
+            if oldValue.followingOnly && !options.followingOnly { leaveFollowing() }
         }
     }
     /// The themes shown in the grid, searched, filtered and sorted. Recomputed only when something it depends on changes.
@@ -58,8 +60,8 @@ import Combine
     private(set) var bookmarkedCount = 0
     /// Bumped to scroll the grid back to the top.
     @Published private(set) var scrollToTop = 0
-    /// [] = grid, [slug] = theme page.
-    @Published var path: [String] = []
+    /// [] = grid, [slug] = theme page. Opening a new theme's page marks it seen.
+    @Published var path: [String] = [] { didSet { if let slug = path.last { markSeen([slug]) } } }
     /// Downloads in progress or failed, by slug.
     @Published private(set) var jobs: [String: Job] = [:]
     /// The full-screen viewer over a theme page.
@@ -71,13 +73,23 @@ import Combine
     @Published var updates: [String: UpdateDiff] = [:] { didSet { refilter() } }
     /// Updates queued, running or failed, by slug. Set only by DiscoverModel+Updates.swift and `libraryFolderChanged`.
     @Published var updateJobs: [String: UpdateJob] = [:]
-    /// Bookmarks, saved on change.
-    @Published private(set) var follow: FollowState {
+    /// Bookmarks, follows and release-alert state, saved on change.
+    @Published var follow: FollowState {
         didSet {
             settings.follow = follow
             refilter()
         }
     }
+    /// Slugs of themes by followed artists that the user hasn't seen yet (NEW badges, the Following count).
+    private(set) var newFromFollowed: Set<String> = []
+    /// Lowercased author logins in the catalog shown.
+    private(set) var authors: Set<String> = []
+    /// True when notification permission was refused or later turned off in System Settings.
+    @Published var alertsDenied = false
+    /// True while Discover is on screen in the main window.
+    var onScreen = false { didSet { refilter() } }
+    /// The new themes the Following view has shown since it was opened.
+    var followingVisit = FollowingVisit()
 
     private(set) weak var app: AppModel?
     private let settings = SettingsStore(defaults: .standard)
@@ -119,12 +131,16 @@ import Combine
         c.inLibrary = Set(links.keyBySlug.keys)
         c.updates = Set(updates.keys)
         c.bookmarks = follow.bookmarks
+        c.following = follow.follows
         c.metrics = metrics
         context = c
         let themes = catalog?.themes ?? []
         bookmarkedCount = follow.bookmarks.isEmpty ? 0 : themes.count { follow.bookmarks.contains($0.slug) }
+        let fresh = catalog.map { Set(follow.newFromFollowed($0).map(\.slug)) } ?? []
+        if fresh != newFromFollowed { newFromFollowed = fresh }
         let kept = options.apply(to: themes, query: query, context: c)
         if kept != visible { visible = kept }
+        if onScreen && options.followingOnly { followingVisit.record(visible: kept, new: fresh) }
     }
 
     /// True when a search or any filter narrows the grid.
@@ -138,6 +154,17 @@ import Combine
     func search(_ text: String) {
         options.clearFilters()
         query = text
+        showGrid()
+        scrollToTop += 1
+    }
+
+    /// The Discover grid with only the Following filter on, at the top. The sort is kept.
+    func showFollowing() {
+        query = ""
+        var o = options
+        o.clearFilters()
+        o.followingOnly = true
+        if o != options { options = o }
         showGrid()
         scrollToTop += 1
     }
@@ -186,6 +213,7 @@ import Combine
             }
             let result = await store.load(force: force)
             apply(result)
+            if result.error == nil, let c = result.catalog { noteLoad(c) }
             reconcile()
             // A failed refresh leaves the cached copy up; reopening Discover should try again.
             if result.error == nil { lastLoaded = Date() }
@@ -216,6 +244,20 @@ import Combine
         case .network(let message): phase = .failed("Couldn't load the marketplace: \(message)")
         case .invalid, nil: phase = .failed("The marketplace catalog couldn't be read.")
         }
+    }
+
+    /// A release-alert check loaded the catalog: shows it, and returns the new themes to announce (marking them
+    /// announced). Nil when the load failed; nothing is marked then.
+    func alertCheckLoaded(_ result: CatalogLoad) -> [CatalogTheme]? {
+        guard result.error == nil, let c = result.catalog else { return nil }
+        let changed = c != catalog
+        apply(result)
+        lastLoaded = Date()
+        var f = follow
+        let fresh = f.takeAlerts(from: result)
+        if f != follow { follow = f }
+        if changed { reconcile() }
+        return fresh
     }
 
     private static func noticeText(_ error: CatalogError?) -> String {

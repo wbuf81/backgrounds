@@ -6,16 +6,20 @@ import SwiftUI
     /// Owned here so the first scan and rotation start at launch, whether or not any window or menu ever appears.
     let model = AppModel()
     private var launchedAsLoginItem = false
+    /// Made before launch finishes so a click on a release alert that launched the app is handled.
+    private var releaseAlerts: ReleaseAlerts?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
         launchedAsLoginItem = event?.eventID == AEEventID(kAEOpenApplication)
             && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+        releaseAlerts = ReleaseAlerts(app: model)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.rescan()   // also runs the first handleLaunchOrWake once the library is loaded
         model.checkForUpdates()
+        releaseAlerts?.start()
         // The app can sit in the menu bar for weeks; look again now and then (still at most once a day).
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [model] _ in
             MainActor.assumeIsolated { model.checkForUpdates() }
@@ -46,6 +50,7 @@ import SwiftUI
     @objc func windowWillClose(_ note: Notification) {
         guard let w = note.object as? NSWindow, w.identifier?.rawValue.hasPrefix("main") == true else { return }
         NSApp.setActivationPolicy(.accessory)
+        model.discover.leftDiscover()
         let thumbs = model.thumbs
         Task { await thumbs.purgeMemory() }
     }

@@ -374,11 +374,13 @@ struct MenuBarLabel: View {
     @ObservedObject var model: AppModel
     @ObservedObject var controller: RotationController
     @State private var icon: NSImage?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
             if let icon { Image(nsImage: icon) } else { Image(systemName: "photo.stack.fill") }
         }
+        .onAppear { model.openMainWindow = { [openWindow] in openWindow(id: "main") } }
         .task(id: controller.current) {
             guard let (w, _) = model.lookup(controller.current) else { icon = nil; return }
             icon = await Task.detached(priority: .utility) { MenuBarLabel.makeIcon(url: w.url) }.value

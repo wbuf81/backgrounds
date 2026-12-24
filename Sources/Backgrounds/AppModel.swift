@@ -41,7 +41,12 @@ struct Toast: Identifiable, Equatable {
     private let store = SettingsStore(defaults: .standard)
     @Published var path: [String] = []
     @Published var viewer: ViewerState?
-    @Published var screen: Screen = .library
+    @Published var screen: Screen = .library {
+        didSet { if oldValue == .discover && screen != .discover { discover.leftDiscover() } }
+    }
+    /// Opens (or brings forward) the main window, like the menu bar's Open Backgrounds. Set by the menu bar icon,
+    /// which is always on screen, for code outside SwiftUI (a click on a release alert).
+    var openMainWindow: (() -> Void)?
     @Published private(set) var toast: Toast?
 
     // MARK: Updates
