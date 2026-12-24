@@ -62,7 +62,7 @@ name such as `teal`, `violet` or `gray`. **More like this** on a theme page find
   **Updates Available** filter and click **Update All**. Pictures the artist removed are moved to the Trash, never deleted outright, and only if Backgrounds downloaded them and they're still in the folder under the name it saved them with. When the artist changes a picture you had edited, your version goes to the Trash before the new one takes its place. Anything it isn't sure it put there is left alone. An update never
   deletes a picture you added yourself, never undoes **Skip in rotation**, and never touches themes you added any other way.
 
-<img src="docs/images/discover.jpg" alt="The Discover screen showing the Kanso theme on the Omarchy marketplace, with an 'Add to Backgrounds' bar at the bottom" width="100%">
+<img src="docs/images/discover.jpg" alt="The Discover screen: a grid of themes from the Omarchy marketplace, each with a desktop preview, name, author, wallpaper count and stars, under a toolbar with search, sort, filter and refresh" width="100%">
 
 ### 🔎 Sort and filter
 
@@ -77,8 +77,8 @@ Your choices are remembered, and **Clear Filters** resets them.
 
 <table>
   <tr>
-    <td valign="top"><img src="docs/images/sort.png" alt="The Sort menu: Recently Added, Name, Most Wallpapers, Author"></td>
-    <td valign="top"><img src="docs/images/filter.png" alt="The Filter menu: Favorites, In Rotation, Added from Discover, Appearance and Authors"></td>
+    <td valign="top"><img src="docs/images/sort.png" alt="Discover's Sort menu: Trending, Most Installed, Most Stars, Newest, Recently Updated, Most Wallpapers, Name"></td>
+    <td valign="top"><img src="docs/images/filter.png" alt="Discover's Filter menu: Appearance, Featured, New, Updates Available, Bookmarked, Following, In Library or not, and Color"></td>
   </tr>
 </table>
 
