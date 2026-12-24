@@ -40,18 +40,107 @@ struct ThemeUpdatesTests {
         #expect(links.updatable.isEmpty)
     }
 
-    @Test func bjarneoIsNeverUpdatable() {
-        let b = lib("bjarneo/Last Horizon", repo: lhRepo, slug: "lasthorizon", discover: true)
-        #expect(!ThemeUpdates.isUpdatable(b))
-        let links = LibraryLinks(themes: [b], catalog: Catalog(generatedAt: nil, themes: [lhEntry()]))
+    @Test func bjarneoNeedsARecordedSlug() {
+        // The Discover mark alone can't be trusted under bjarneo: its entries are shared by folder-name lookalikes.
+        let marked = lib("bjarneo/Last Horizon", repo: lhRepo, discover: true)
+        #expect(!ThemeUpdates.isUpdatable(marked))
+        let links = LibraryLinks(themes: [marked], catalog: Catalog(generatedAt: nil, themes: [lhEntry()]))
         #expect(links.keyBySlug == ["lasthorizon": "bjarneo/Last Horizon"])
         #expect(links.updatable.isEmpty)
+        // A slug reaches a bjarneo theme only from the entry bound to its folder: native Discover installed it.
+        let installed = lib("bjarneo/Last Horizon", repo: lhRepo, slug: "lasthorizon", discover: true)
+        #expect(ThemeUpdates.isUpdatable(installed))
     }
 
     @Test func updatableNeedsSlugOrDiscoverMark() {
         #expect(ThemeUpdates.isUpdatable(lib("o/A", slug: "a")))
         #expect(ThemeUpdates.isUpdatable(lib("o/A", discover: true)))
         #expect(!ThemeUpdates.isUpdatable(lib("o/A", repo: lhRepo)))
+    }
+
+    // MARK: bjarneo folder binding
+
+    @Test func bjarneoRecordsBindToTheFolderInstalled() async throws {
+        let t = tokyoNight(commit: oldCommit)
+        let (fake, _) = catalogFake(t)
+        let root = tempDir()
+        let dir = try await ThemeInstaller(root: root, http: fake).install(t)
+        #expect(dir.lastPathComponent == "Tokyo Night")
+        // A hand-made folder whose name normalizes to the same themes.json key, holding a same-named picture.
+        let hand = root.appendingPathComponent("bjarneo/tokyo-night")
+        writeImage(hand.appendingPathComponent("1.png"), gray: 0.8)
+        writeImage(hand.appendingPathComponent("mine.png"), gray: 0.6)
+        let handBefore = try snapshot(hand)
+
+        let themes = LibraryScanner.scan(root: root, meta: MetaIndex.load(from: root.appendingPathComponent("themes.json")),
+                                         analyzer: ImageAnalyzer(cacheDir: tempDir()))
+        let installed = try #require(themes.first { $0.key == "bjarneo/Tokyo Night" })
+        let lookalike = try #require(themes.first { $0.key == "bjarneo/tokyo-night" })
+        #expect(installed.slug == "tokyo-night" && installed.files?.count == 2 && installed.commit == oldCommit)
+        #expect(lookalike.slug == nil && lookalike.files == nil && lookalike.commit == nil)
+        #expect(ThemeUpdates.isUpdatable(installed))
+        #expect(!ThemeUpdates.isUpdatable(lookalike))
+
+        let entry = bumped(t, paths: ["backgrounds/0.png"])
+        let catalog = Catalog(generatedAt: nil, themes: [entry])
+        let links = LibraryLinks(themes: themes, catalog: catalog)
+        #expect(links.updatable == ["bjarneo/Tokyo Night": "tokyo-night"])
+        let work = UpdateWork(themes: themes, links: links, catalog: catalog,
+                              hashes: ["bjarneo/Tokyo Night": ["backgrounds/0.png": "changed"]])
+        let plan = try #require(work.targets["tokyo-night"])
+        #expect(plan.key == "bjarneo/Tokyo Night")
+        let bytes = imageData(gray: 0.95)
+        serve(fake, entry, "backgrounds/0.png", bytes)
+        _ = try await ThemeUpdater(root: root, http: fake, trasher: FakeTrasher()).apply(plan.diff, theme: installed, entry: entry)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("0.png")) == bytes)
+        #expect(try snapshot(hand) == handBefore)
+    }
+
+    @Test func bjarneoAddRefusesAnEntryItDidNotRecord() async throws {
+        let root = tempDir()
+        writeImage(root.appendingPathComponent("bjarneo/tokyo-night/a.png"))
+        let json = root.appendingPathComponent("themes.json")
+        try Data(##"{"bjarneo": {"tokyonight": {"display": "Tokyo Night!", "colors": ["#112233"]}}}"##.utf8).write(to: json)
+        let before = try snapshot(root)
+        let t = tokyoNight(commit: oldCommit)
+        let (fake, _) = catalogFake(t)
+        await #expect(throws: InstallError.alreadyInLibrary("bjarneo/Tokyo Night")) {
+            try await ThemeInstaller(root: root, http: fake).install(t)
+        }
+        #expect(try snapshot(root) == before)
+        #expect(fake.requests.isEmpty)
+    }
+
+    @Test func bjarneoEntryWithoutAFolderCarriesNoRecords() throws {
+        let root = tempDir()
+        writeImage(root.appendingPathComponent("bjarneo/Tokyo Night/1.png"))
+        writeImage(root.appendingPathComponent("someone/Thing/1.png"))
+        let entry = #"{"slug": "tokyo-night", "commit": "\#(oldCommit)", "discover": true, "files": [{"path": "backgrounds/1.png", "sha": "s", "local": "1.png"}]}"#
+        try Data(#"{"bjarneo": {"tokyonight": \#(entry)}, "someone": {"Thing": \#(entry)}}"#.utf8)
+            .write(to: root.appendingPathComponent("themes.json"))
+        let themes = LibraryScanner.scan(root: root, meta: MetaIndex.load(from: root.appendingPathComponent("themes.json")),
+                                         analyzer: ImageAnalyzer(cacheDir: tempDir()))
+        let b = try #require(themes.first { $0.source == "bjarneo" })
+        #expect(b.slug == nil && b.commit == nil && b.files == nil)
+        #expect(b.fromDiscover && !ThemeUpdates.isUpdatable(b))
+        // Other sources are keyed by the exact folder name, so their records still apply.
+        let other = try #require(themes.first { $0.source == "someone" })
+        #expect(other.slug == "tokyo-night" && other.files?.count == 1 && ThemeUpdates.isUpdatable(other))
+    }
+
+    @Test func bjarneoRecordWritesNeedTheBoundFolder() async throws {
+        let t = tokyoNight(commit: oldCommit)
+        let (fake, _) = catalogFake(t)
+        let root = tempDir()
+        try await ThemeInstaller(root: root, http: fake).install(t)
+        let json = root.appendingPathComponent("themes.json")
+        let before = try Data(contentsOf: json)
+        #expect(throws: UpdateError.themeMissing) {
+            try ThemesFile.update(root: root, source: "bjarneo", folder: "tokyo-night") { $0.commit = newCommit }
+        }
+        #expect(try Data(contentsOf: json) == before)
+        try ThemesFile.update(root: root, source: "bjarneo", folder: "Tokyo Night") { $0.commit = newCommit }
+        #expect(MetaIndex.load(from: json).meta(source: "bjarneo", folder: "Tokyo Night")?.commit == newCommit)
     }
 
     @Test func duplicateRepoPrefersDiscoverCopy() {
@@ -254,7 +343,7 @@ struct ThemeUpdatesTests {
         let hand = lib("HANCORE-linux/Last Horizon", repo: lhRepo, commit: oldCommit,
                        files: [rec("backgrounds/old.png", sha: "o")])
         #expect(ThemeUpdates.status(theme: hand, entry: lhEntry(), hashes: nil) == .current)
-        let b = lib("bjarneo/Last Horizon", repo: lhRepo, slug: "lasthorizon", discover: true)
+        let b = lib("bjarneo/Last Horizon", repo: lhRepo, discover: true)
         #expect(ThemeUpdates.status(theme: b, entry: lhEntry(), hashes: nil) == .current)
     }
 
@@ -319,7 +408,7 @@ struct ThemeUpdatesTests {
     @Test func workTouchesOnlyUpdatableThemes() {
         // A hand-added copy of the same repo, at an old commit, with no records: never adopted, never offered.
         let hand = lib("x/Last Horizon", repo: lhRepo, commit: oldCommit)
-        let bjarneo = lib("bjarneo/Last Horizon", repo: lhRepo, slug: "lasthorizon", discover: true)
+        let bjarneo = lib("bjarneo/Last Horizon", repo: lhRepo, discover: true)
         let catalog = Catalog(generatedAt: nil, themes: [lhEntry()])
         let themes = [hand, bjarneo]
         let links = LibraryLinks(themes: themes, catalog: catalog)
@@ -820,6 +909,12 @@ private final class GatedHTTP: HTTPClient, @unchecked Sendable {
         for await _ in gate.stream { break }
         return try await inner.get(url, headers: headers)
     }
+}
+
+/// A catalog theme owned by bjarneo, so it installs under the bjarneo source.
+private func tokyoNight(commit: String) -> CatalogTheme {
+    ct("tokyo-night", name: "Tokyo Night", author: "bjarneo", repo: GitHubRepo(owner: "bjarneo", name: "omarchy-tokyo-night-theme"),
+       commit: commit, paths: ["backgrounds/0.png", "backgrounds/1.png"])
 }
 
 private struct InstalledLH {

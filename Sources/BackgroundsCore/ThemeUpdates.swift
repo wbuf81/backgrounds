@@ -62,9 +62,12 @@ public enum UpdateStatus: Equatable, Sendable {
 }
 
 public enum ThemeUpdates {
-    /// Only themes the app added through Discover, and never bjarneo's (their keys can't be mapped back to a folder).
+    /// Only themes the app added through Discover: any with a recorded slug (native Discover installed it), or one
+    /// marked `discover` by the old Discover, except under bjarneo, where that mark sits in an entry shared by every
+    /// folder whose name normalizes the same and so can't be tied to one folder. A bjarneo theme gets a slug only from
+    /// an entry that names its exact folder (see `ThemeMeta.folder`).
     public static func isUpdatable(_ theme: Theme) -> Bool {
-        (theme.slug != nil || theme.fromDiscover) && theme.source != "bjarneo"
+        theme.slug != nil || (theme.fromDiscover && theme.source != "bjarneo")
     }
 
     /// Pure comparison of records against the new commit. `hashes` is repo path → blob sha at
@@ -227,7 +230,7 @@ public actor TreeHashes {
 }
 
 public enum UpdateError: Error, Equatable, Sendable {
-    /// The theme was not added through Discover (or is bjarneo's), so the app never changes it.
+    /// The theme was not added through Discover (see `ThemeUpdates.isUpdatable`), so the app never changes it.
     case notUpdatable
     /// The catalog's commit is not a 40-character lowercase hex id.
     case invalidCommit
@@ -459,9 +462,10 @@ public actor ThemeUpdater {
         return UpdateSummary(added: added, changed: changed, removed: trashed)
     }
 
-    /// The theme's entry in themes.json as it is now.
+    /// The theme's entry in themes.json as it is now. Nil under bjarneo when the entry's records name another folder.
     private func currentMeta(_ theme: Theme) -> ThemeMeta? {
-        MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: theme.source, folder: theme.folder)
+        let m = MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: theme.source, folder: theme.folder)
+        return theme.source != "bjarneo" || m?.folder == theme.folder ? m : nil
     }
 
     /// A recorded local name the updater may touch: a plain file name, as `ThemeInstaller.localName` would make

@@ -103,11 +103,14 @@ public enum LibraryScanner {
             if colors.isEmpty { colors = derivePalette(stats.map(\.palette)) }
             if isLight == nil { isLight = stats.map(\.luminance).reduce(0, +) / Double(stats.count) > 0.55 }
         }
+        // A bjarneo entry is shared by every folder whose name normalizes the same; its catalog records belong only
+        // to the folder it names, and an entry naming none (written before the field existed) gives them to none.
+        let records = source != "bjarneo" || m?.folder == folder ? m : nil
         return Theme(key: "\(source)/\(folder)", source: source, folder: folder, name: m?.display ?? folder,
                      wallpapers: wallpapers, colors: colors, isLight: isLight ?? false, repo: m?.repo,
                      added: (try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast,
                      fromDiscover: m?.discover ?? false, marketplace: m?.marketplace, about: m?.about,
-                     slug: m?.slug, commit: m?.commit, files: m?.files)
+                     slug: records?.slug, commit: records?.commit, files: records?.files)
     }
 
     /// Themes to badge as New: added in the last 7 days, but not part of the library's first batch

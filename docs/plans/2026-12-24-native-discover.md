@@ -19,7 +19,7 @@
 - Downloads come from `https://raw.githubusercontent.com/<owner>/<repo>/<commit>/<path>` with each path component percent-encoded. Catalog installs make no `api.github.com` call.
 - Never request `/v1/themes/<slug>.json`.
 - User-Agent stays `Backgrounds-macOS`. No other header identifies the user.
-- Only themes with a recorded `slug`, or `discover: true`, can be updated. Themes whose source is `bjarneo` are never updatable (their `themes.json` keys cannot be mapped back to a folder).
+- Only themes with a recorded `slug`, or `discover: true`, can be updated. Under source `bjarneo` the `discover` mark alone is not enough (its `themes.json` keys cannot be mapped back to a folder); a `bjarneo` theme has a slug only when its entry's `folder` names its exact folder. (Changed in the final fix wave, C-3/I-2.)
 - Wallpapers auto-load on a Discover theme page when `backgrounds.total_bytes <= 40_000_000`.
 - "New" filter: `added_at` within the last 14 days.
 - The app contacts the marketplace in the background only while release alerts are on.

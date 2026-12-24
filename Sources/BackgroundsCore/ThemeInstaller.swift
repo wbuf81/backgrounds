@@ -136,8 +136,9 @@ public actor ThemeInstaller {
     /// Downloads `theme.wallpaperPaths` at `theme.commit` (no api.github.com request) and records what it fetched.
     @discardableResult
     public func install(_ theme: CatalogTheme, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> URL {
-        try await perform(repo: theme.repo, ref: theme.commit, paths: theme.wallpaperPaths, colorsPath: "colors.toml",
-                          dest: folder(for: theme), slug: theme.slug, progress: progress,
+        let dest = folder(for: theme)
+        return try await perform(repo: theme.repo, ref: theme.commit, paths: theme.wallpaperPaths, colorsPath: "colors.toml",
+                                 dest: dest, slug: theme.slug, progress: progress,
                           store: { path, data, staging, records in
             var taken = Set(records.compactMap(\.local))
             guard let local = Self.localName(for: path, taken: taken) else { return nil }
@@ -152,7 +153,7 @@ public actor ThemeInstaller {
                       colors: colors.colors.isEmpty ? nil : colors.colors,
                       repo: theme.repo.url, works: nil, discover: true, marketplace: theme.page,
                       about: theme.description.isEmpty ? nil : theme.description,
-                      slug: theme.slug, commit: theme.commit, files: records)
+                      slug: theme.slug, commit: theme.commit, files: records, folder: dest.lastPathComponent)
         })
     }
 
@@ -252,19 +253,24 @@ public actor ThemeInstaller {
     /// Throws unless the install may fill `dest`: themes.json must be missing or readable
     /// (`themesFileUnreadable`), and an existing `dest` may hold visible items only when its themes.json entry
     /// records `slug` and every visible item is a plain file that entry records (`alreadyInLibrary`).
-    /// A folder with nothing visible in it may be used.
+    /// A folder with nothing visible in it may be used. Under bjarneo, whose entries are shared by every folder whose
+    /// name normalizes the same, an existing entry must record `slug` and name this folder or none, and an existing
+    /// folder's entry must name exactly this folder; otherwise the install would take over a hand-curated entry.
     private func checkDestination(_ dest: URL, source: String, slug: String?) throws {
         let all = try ThemesFile.readAll(root: root)
         let folder = dest.lastPathComponent
         let refuse = InstallError.alreadyInLibrary("\(source)/\(folder)")
+        let entry = ThemesFile.entry(in: all, source: source, folder: folder)
+        if source == "bjarneo", ThemesFile.rawEntry(in: all, source: source, folder: folder) != nil {
+            guard let slug, let entry, entry.slug == slug, entry.folder == nil || entry.folder == folder else { throw refuse }
+        }
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: dest.path, isDirectory: &isDir) else { return }
         guard isDir.boolValue else { throw refuse }
         let visible = try fm.contentsOfDirectory(atPath: dest.path).filter { !$0.hasPrefix(".") }
         guard !visible.isEmpty else { return }
-        let entry = ThemesFile.entry(in: all, source: source, folder: folder)
-        guard let slug, let entry, entry.slug == slug else { throw refuse }
+        guard let slug, let entry, entry.slug == slug, source != "bjarneo" || entry.folder == folder else { throw refuse }
         let recorded = Set(entry.files?.compactMap(\.local) ?? [])
         for name in visible {
             let type = try? fm.attributesOfItem(atPath: dest.appendingPathComponent(name).path)[.type] as? FileAttributeType
@@ -328,10 +334,14 @@ public enum ThemesFile {
         return all
     }
 
+    /// The entry `folder` reads under `source` in a file read by `readAll`, whatever its type; nil when there is none.
+    static func rawEntry(in all: [String: Any], source: String, folder: String) -> Any? {
+        (all[source] as? [String: Any])?[source == "bjarneo" ? normKey(folder) : folder]
+    }
+
     /// The entry for `folder` under `source` in a file read by `readAll`, decoded; nil when missing or unreadable.
     static func entry(in all: [String: Any], source: String, folder: String) -> ThemeMeta? {
-        let key = source == "bjarneo" ? normKey(folder) : folder
-        guard let raw = (all[source] as? [String: Any])?[key] as? [String: Any],
+        guard let raw = rawEntry(in: all, source: source, folder: folder) as? [String: Any],
               let data = try? JSONSerialization.data(withJSONObject: raw) else { return nil }
         return try? JSONDecoder().decode(ThemeMeta.self, from: data)
     }
@@ -353,7 +363,8 @@ public enum ThemesFile {
 
     /// Changes one theme's entry in place: decodes it as `ThemeMeta`, applies `change`, and writes back only the
     /// keys `ThemeMeta` encodes, so other entries and keys `ThemeMeta` doesn't model are kept.
-    /// Throws `UpdateError.themeMissing` (writing nothing) when themes.json or the entry is missing or unreadable.
+    /// Throws `UpdateError.themeMissing` (writing nothing) when themes.json or the entry is missing or unreadable, or,
+    /// under bjarneo, when the entry's records belong to another folder (see `ThemeMeta.folder`).
     public static func update(root: URL, source: String, folder: String, _ change: (inout ThemeMeta) -> Void) throws {
         let url = root.appendingPathComponent("themes.json")
         let key = source == "bjarneo" ? normKey(folder) : folder
@@ -361,6 +372,7 @@ public enum ThemesFile {
               var all = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
               var bySource = all[source] as? [String: Any],
               var entry = bySource[key] as? [String: Any],
+              source != "bjarneo" || entry["folder"] as? String == folder,
               let before = try? JSONDecoder().decode(ThemeMeta.self, from: JSONSerialization.data(withJSONObject: entry))
         else { throw UpdateError.themeMissing }
         var after = before

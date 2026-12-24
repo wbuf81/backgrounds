@@ -17,10 +17,14 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
     public var slug: String?
     public var commit: String?
     public var files: [InstalledFile]?
+    /// The exact folder name `slug`, `commit` and `files` belong to. Under bjarneo, where every folder whose name
+    /// normalizes the same shares one entry, those records count only for this folder.
+    public var folder: String?
 
     public init(display: String?, light: Bool?, colors: [String]?, repo: URL?, works: [String: String]?,
                 discover: Bool? = nil, marketplace: URL? = nil, about: String? = nil,
-                slug: String? = nil, commit: String? = nil, files: [InstalledFile]? = nil) {
+                slug: String? = nil, commit: String? = nil, files: [InstalledFile]? = nil, folder: String? = nil) {
+        self.folder = folder
         self.slug = slug
         self.commit = commit
         self.files = files

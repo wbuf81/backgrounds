@@ -199,6 +199,11 @@ Laid out like the Library theme page: pictures on the left, an About sidebar on 
 - **Only themes the app added through Discover can be updated**: those with a recorded slug, or
   marked `discover` in `themes.json`. Themes the user put in the library by hand are never
   offered an update and never changed, even when their repo is in the catalog. *(call)*
+- Under `bjarneo`, whose `themes.json` entries are shared by every folder whose name normalizes
+  the same, the `discover` mark alone does not make a theme updatable. An install records the
+  exact folder name in the entry (`folder`), and the slug, commit and file records count only
+  for that folder; an entry without `folder` gives them to no folder. Adding a `bjarneo` theme
+  is refused when its entry already exists and was not written for that theme.
 - "In library" on a Discover tile is wider: it is shown for any library theme whose repo matches. *(call)*
 - A theme has an update when the catalog commit differs from the recorded one **and** the
   wallpapers differ from the recorded ones: a path was added or removed, or a blob hash changed.
