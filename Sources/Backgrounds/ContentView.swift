@@ -74,8 +74,7 @@ struct ContentView: View {
             }
             if e.keyCode == 53 { // Esc
                 if typing && searchFocused { model.query = ""; searchFocused = false; return nil }
-                // In Discover, Esc is left to the page (it doesn't navigate back).
-                if model.screen == .library && model.goBack() { return nil }
+                if model.goBack() { return nil }
             }
             // ⌘[ goes back, like Finder and Safari.
             if e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers == "[" && model.goBack() { return nil }

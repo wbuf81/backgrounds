@@ -71,12 +71,10 @@ final class MutableClock: @unchecked Sendable { var now = Date(timeIntervalSince
 }
 
 @Test func marketplaceBlurbAndPageAreRecordedOnInstall() async throws {
-    let html = try String(contentsOf: fixtureURL("marketplace-lasthorizon.html"), encoding: .utf8)
-        .replacingOccurrences(of: "</head>", with: #"<meta name="description" content="A fleeting vision of twilight &amp; more."></head>"#)
     let page = URL(string: "https://themes.omarchy.org/themes/lasthorizon")!
-    let listing = try #require(Marketplace.listing(fromHTML: html, page: page))
-    #expect(listing.page == page)
-    #expect(listing.blurb == "A fleeting vision of twilight & more.")
+    let listing = ThemeListing(repo: GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme"),
+                               name: "Last Horizon", author: "HANCORE-linux",
+                               page: page, blurb: "A fleeting vision of twilight & more.")
     let root = tempDir()
     let installer = ThemeInstaller(root: root, http: lhFake())
     _ = try await installer.install(try await installer.inspect(listing))

@@ -23,14 +23,6 @@ import UniformTypeIdentifiers
     #expect(Marketplace.themeSlug(URL(string: "https://example.com/themes/x")!) == nil)
 }
 
-@Test func readsListingFromMarketplacePage() throws {
-    let html = try String(contentsOf: fixtureURL("marketplace-lasthorizon.html"), encoding: .utf8)
-    let l = Marketplace.listing(fromHTML: html)
-    #expect(l?.repo == GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme"))
-    #expect(l?.name == "Last Horizon")
-    #expect(l?.author == "HANCORE-linux")
-}
-
 @Test func listingFromRepoAloneGetsANameFromTheRepo() {
     let l = ThemeListing(repo: GitHubRepo(owner: "someone", name: "omarchy-tokyo-night_theme"))
     #expect(l.name == "Tokyo Night")
@@ -189,20 +181,6 @@ func lhFake() -> FakeHTTP {
     try ThemesFile.upsert(root: root, source: "s", folder: "T",
                           meta: ThemeMeta(display: "T", light: nil, colors: nil, repo: nil, works: nil))
     #expect(MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: "s", folder: "T") != nil)
-}
-
-/// Opt-in: REAL_NETWORK=1 swift test --filter realMarketplaceInstall
-@Test func realMarketplaceInstall() async throws {
-    guard ProcessInfo.processInfo.environment["REAL_NETWORK"] != nil else { return }
-    let (html, _) = try await URLSessionHTTPClient().get(URL(string: "https://themes.omarchy.org/themes/kanso")!)
-    let listing = try #require(Marketplace.listing(fromHTML: String(decoding: html, as: UTF8.self)))
-    let root = tempDir()
-    let installer = ThemeInstaller(root: root)
-    let remote = try await installer.inspect(listing)
-    let folder = try await installer.install(remote)
-    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-    print("REAL:", listing.name, "by", listing.author, listing.repo.url, "→", files.count, "files:", files.sorted())
-    #expect(!files.isEmpty)
 }
 
 @Test func parsesColorsTomlWithNamedColorsOnly() {

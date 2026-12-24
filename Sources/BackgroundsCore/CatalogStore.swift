@@ -14,7 +14,7 @@ public struct CatalogLoad: Equatable, Sendable {
 public actor CatalogStore {
     public static let catalogURL = URL(string: "https://cdn.themes.omarchy.org/v1/catalog.json")!
     public static let metricsURL = URL(string: "https://themes.omarchy.org/api/metrics.json")!
-    static let staleAfter: TimeInterval = 21600
+    public static let staleAfter: TimeInterval = 21600
 
     private struct State: Codable {
         var catalogETag: String?, metricsETag: String?

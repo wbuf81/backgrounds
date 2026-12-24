@@ -55,7 +55,7 @@ public struct ThemeListing: Equatable, Hashable, Sendable {
     }
 }
 
-/// themes.omarchy.org: recognizes theme pages and reads the GitHub repo + title out of one.
+/// themes.omarchy.org: recognizes theme page links.
 public enum Marketplace {
     public static let home = URL(string: "https://themes.omarchy.org/")!
     static let host = "themes.omarchy.org"
@@ -65,38 +65,6 @@ public enum Marketplace {
         guard url.host?.lowercased() == host else { return nil }
         let parts = url.path.split(separator: "/")
         return parts.count == 2 && parts[0] == "themes" ? String(parts[1]) : nil
-    }
-
-    /// Reads the repo from the page's install command (or its first theme GitHub link) and the
-    /// name/author from "<title>Name by Author - Omarchy Theme Marketplace</title>".
-    public static func listing(fromHTML html: String, page: URL? = nil) -> ThemeListing? {
-        var repo: GitHubRepo?
-        if let m = html.firstMatch(of: /omarchy theme install (https:\/\/github\.com\/[^\s"<&]+)/) {
-            repo = GitHubRepo.parse(String(m.1))
-        }
-        if repo == nil {
-            for m in html.matches(of: /href="(https:\/\/github\.com\/[^"]+)"/) {
-                if let r = GitHubRepo.parse(String(m.1)), !(r.owner == "omacom" || r.owner == "basecamp") { repo = r; break }
-            }
-        }
-        guard let repo else { return nil }
-        var name: String?, author: String?
-        if let t = html.firstMatch(of: /<title>\s*(.+?) by (.+?) - Omarchy Theme Marketplace\s*<\/title>/) {
-            name = decodeEntities(String(t.1))
-            author = decodeEntities(String(t.2))
-        }
-        var blurb: String?
-        if let d = html.firstMatch(of: /<meta name="description" content="([^"]*)"/) {
-            let text = decodeEntities(String(d.1)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty && !text.hasPrefix("Browse, preview, and install") { blurb = text }
-        }
-        return ThemeListing(repo: repo, name: name, author: author, page: page, blurb: blurb)
-    }
-
-    static func decodeEntities(_ s: String) -> String {
-        s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
     }
 }
 

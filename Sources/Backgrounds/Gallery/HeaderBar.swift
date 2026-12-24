@@ -53,6 +53,8 @@ struct HeaderTitle: View {
                 if model.screen == .library {
                     Text("\(list.count) theme\(list.count == 1 ? "" : "s") · \(list.reduce(0) { $0 + $1.wallpapers.count }) wallpapers")
                         .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+                } else {
+                    DiscoverCount(discover: model.discover)
                 }
             }
             Seg(options: [(Screen.library, "Library"), (.discover, "Discover")],
@@ -63,6 +65,19 @@ struct HeaderTitle: View {
         }
         .lineLimit(1)
         .fixedSize()
+    }
+}
+
+/// "1,012 themes" once the catalog has loaded.
+private struct DiscoverCount: View {
+    @ObservedObject var discover: DiscoverModel
+
+    var body: some View {
+        if discover.catalog != nil {
+            let n = discover.visible.count
+            Text("\(n.formatted()) theme\(n == 1 ? "" : "s")")
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+        }
     }
 }
 

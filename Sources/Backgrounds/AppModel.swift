@@ -60,8 +60,13 @@ struct Toast: Identifiable, Equatable {
     }
     /// Downloads marketplace themes into the library folder.
     private(set) lazy var installer = ThemeInstaller(root: root)
-    /// Created the first time Discover opens (it owns a web view).
+    /// Created the first time Discover opens.
     private(set) lazy var discover = DiscoverModel(app: self)
+    /// The marketplace catalog and install counts, cached on disk.
+    let catalogStore = CatalogStore(cacheDir: caches.appendingPathComponent("catalog"))
+    static let remoteDir = caches.appendingPathComponent("remote")
+    /// Marketplace previews and wallpapers, downloaded once.
+    let remoteFiles = RemoteFileCache(dir: remoteDir)
     private var pendingOpenKey: String?
 
     let controller: RotationController

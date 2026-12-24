@@ -1,160 +1,156 @@
 import AppKit
 import BackgroundsCore
 import Combine
-import WebKit
 
-/// Drives the Discover screen: a WKWebView on themes.omarchy.org plus the "Add to Backgrounds" state.
-@MainActor final class DiscoverModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    enum AddState: Equatable {
-        case idle                                     // not on a theme
-        case checking(ThemeListing)
-        case ready(RemoteTheme)
-        case installing(ThemeListing, done: Int, total: Int)
-        case installed(ThemeListing)
-        case failed(ThemeListing?, String)
-    }
+/// Drives the Discover screen: the marketplace catalog, the grid → theme page path, and downloads.
+@MainActor final class DiscoverModel: ObservableObject {
+    enum Phase: Equatable { case loading, ready, failed(String), needsAppUpdate }
+    enum Job: Equatable { case downloading(done: Int, total: Int), failed(String) }
 
-    @Published private(set) var url: URL?
-    @Published private(set) var canGoBack = false
-    @Published private(set) var canGoForward = false
-    @Published private(set) var isLoading = false
-    @Published private(set) var state: AddState = .idle
+    @Published private(set) var phase: Phase = .loading
+    @Published private(set) var catalog: Catalog?
+    @Published private(set) var metrics: [String: InstallMetrics] = [:]
+    /// "Couldn't refresh…" while an older cached catalog is shown.
+    @Published private(set) var notice: String?
+    /// [] = grid, [slug] = theme page.
+    @Published var path: [String] = []
+    /// Downloads in progress or failed, by slug.
+    @Published private(set) var jobs: [String: Job] = [:]
+    /// Library theme keys by lowercased "owner/repo", rebuilt when the library changes.
+    @Published private var libraryRepos: [String: String] = [:]
 
-    let webView: WKWebView
     private weak var app: AppModel?
-    private var observers: [NSKeyValueObservation] = []
-    private var checkTask: Task<Void, Never>?
-    private var installTask: Task<Void, Never>?
-    private let http = URLSessionHTTPClient()
+    private var loadTask: Task<Void, Never>?
+    private var lastLoaded: Date?
+    private var installs: [String: Task<Void, Never>] = [:]
+    private var subscriptions: Set<AnyCancellable> = []
 
     init(app: AppModel) {
         self.app = app
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
-        webView = WKWebView(frame: .zero, configuration: config)
-        super.init()
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
-        webView.underPageBackgroundColor = .black
-        observers = [
-            webView.observe(\.url, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.urlChanged() } },
-            webView.observe(\.canGoBack) { [weak self] wv, _ in Task { @MainActor in self?.canGoBack = wv.canGoBack } },
-            webView.observe(\.canGoForward) { [weak self] wv, _ in Task { @MainActor in self?.canGoForward = wv.canGoForward } },
-            webView.observe(\.isLoading) { [weak self] wv, _ in Task { @MainActor in self?.isLoading = wv.isLoading } },
-        ]
-        webView.load(URLRequest(url: Marketplace.home))
+        app.$themes
+            .map { themes in
+                var index: [String: String] = [:]
+                for t in themes {
+                    guard let url = t.repo, let repo = GitHubRepo.parse(url.absoluteString) else { continue }
+                    index[Self.repoKey(repo)] = index[Self.repoKey(repo)] ?? t.key
+                }
+                return index
+            }
+            .removeDuplicates()
+            .sink { [weak self] in self?.libraryRepos = $0 }
+            .store(in: &subscriptions)
     }
 
-    // MARK: - Navigation
+    /// The themes shown in the grid, in catalog order (search, sort and filters come later).
+    var visible: [CatalogTheme] { catalog?.themes ?? [] }
 
+    // MARK: Loading
+
+    /// Loads the catalog the first time, or again when the last load is older than the catalog's refresh interval.
+    func appear() {
+        if catalog != nil, let last = lastLoaded, Date().timeIntervalSince(last) < CatalogStore.staleAfter { return }
+        load(force: false)
+    }
+
+    /// Fetches the catalog now, whatever the cached copy's age.
+    func refresh() { load(force: true) }
+
+    private func load(force: Bool) {
+        guard loadTask == nil, let app else { return }
+        let store = app.catalogStore
+        if catalog == nil { phase = .loading }
+        loadTask = Task {
+            if catalog == nil {
+                // Show the cached copy straight away while a stale one refreshes.
+                let cached = await store.cached()
+                if let c = cached.catalog, catalog == nil {
+                    catalog = c
+                    metrics = cached.metrics
+                    phase = .ready
+                }
+            }
+            let result = await store.load(force: force)
+            apply(result)
+            lastLoaded = Date()
+            loadTask = nil
+        }
+    }
+
+    private func apply(_ result: CatalogLoad) {
+        if let c = result.catalog {
+            if c != catalog { catalog = c }
+            if result.metrics != metrics { metrics = result.metrics }
+            phase = .ready
+            notice = result.fromCacheAfterFailure ? Self.noticeText(result.error) : nil
+            return
+        }
+        notice = nil
+        switch result.error {
+        case .unsupportedSchema: phase = .needsAppUpdate
+        case .network(let message): phase = .failed("Couldn't load the marketplace: \(message)")
+        case .invalid, nil: phase = .failed("The marketplace catalog couldn't be read.")
+        }
+    }
+
+    private static func noticeText(_ error: CatalogError?) -> String {
+        switch error {
+        case .unsupportedSchema: "Couldn't refresh the marketplace: Discover needs a newer version of Backgrounds."
+        case .network(let message): "Couldn't refresh the marketplace (\(message)). Showing the last copy."
+        case .invalid, nil: "Couldn't refresh the marketplace. Showing the last copy."
+        }
+    }
+
+    // MARK: Navigation
+
+    func open(_ slug: String) { path = [slug] }
+
+    /// Leaves the theme page. False on the grid.
     func goBack() -> Bool {
-        guard webView.canGoBack else { return false }
-        webView.goBack()
+        guard !path.isEmpty else { return false }
+        path.removeLast()
         return true
     }
-    func goForward() { webView.goForward() }
-    func reload() { webView.reload() }
-    func goHome() { webView.load(URLRequest(url: Marketplace.home)) }
 
-    /// The link box: a GitHub repo is checked directly; a web link is opened in the browser.
-    func open(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        if let repo = GitHubRepo.parse(t) {
-            check(ThemeListing(repo: repo))
-        } else if let u = URL(string: t.contains("://") ? t : "https://" + t), u.host != nil {
-            webView.load(URLRequest(url: u))
-        } else {
-            state = .failed(nil, "Paste a themes.omarchy.org or GitHub link")
-        }
-    }
+    // MARK: Library
 
-    // MARK: - Theme detection
+    private static func repoKey(_ repo: GitHubRepo) -> String { "\(repo.owner)/\(repo.name)".lowercased() }
 
-    private func urlChanged() {
-        url = webView.url
-        guard let u = webView.url else { return }
-        // While a theme downloads, the bar keeps showing its progress; the page is checked when it finishes.
-        if case .installing = state { return }
-        checkTask?.cancel()
-        // Never leave the previous theme's "Add" button up while a different page loads.
-        state = .idle
-        if Marketplace.themeSlug(u) != nil {
-            checkTask = Task { [http] in
-                let data = try? await http.get(u).0
-                guard !Task.isCancelled else { return }
-                guard let data else { self.state = .failed(nil, "Couldn't load this theme page"); return }
-                if let listing = Marketplace.listing(fromHTML: String(decoding: data, as: UTF8.self), page: u) {
-                    self.check(listing)
-                } else {
-                    self.state = .failed(nil, "This theme page has no GitHub link")
-                }
-            }
-        } else if let repo = GitHubRepo.parse(u.absoluteString), u.host?.contains("github.com") == true {
-            check(ThemeListing(repo: repo))
-        }
-    }
+    /// The library theme from the same GitHub repo, however it was added.
+    func libraryKey(for theme: CatalogTheme) -> String? { libraryRepos[Self.repoKey(theme.repo)] }
 
-    /// Try a failed check or download again.
-    func retry(_ listing: ThemeListing) { check(listing) }
-
-    /// Stops a download; nothing is added.
-    func cancelInstall() { installTask?.cancel() }
-
-    /// Opens the current page in the default browser.
-    func openInBrowser() { if let u = webView.url { NSWorkspace.shared.open(u) } }
-
-    private func check(_ listing: ThemeListing) {
-        guard let app else { return }
-        if app.installer.isInstalled(listing) { state = .installed(listing); return }
-        state = .checking(listing)
-        checkTask?.cancel()
-        checkTask = Task {
+    /// Downloads the theme's wallpapers at the catalog commit, then rescans the library.
+    func add(_ theme: CatalogTheme) {
+        guard let app, installs[theme.slug] == nil else { return }
+        let slug = theme.slug
+        jobs[slug] = .downloading(done: 0, total: theme.wallpaperPaths.count)
+        let installer = app.installer
+        installs[slug] = Task {
             do {
-                let remote = try await app.installer.inspect(listing)
-                if !Task.isCancelled { state = .ready(remote) }
-            } catch {
-                if !Task.isCancelled { state = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription) }
-            }
-        }
-    }
-
-    func add() {
-        guard case .ready(let remote) = state, let app else { return }
-        let listing = remote.listing
-        checkTask?.cancel()
-        state = .installing(listing, done: 0, total: remote.imagePaths.count)
-        installTask = Task {
-            do {
-                try await app.installer.install(remote) { done, total in
+                try await installer.install(theme) { done, total in
                     Task { @MainActor in
-                        if case .installing = self.state { self.state = .installing(listing, done: done, total: total) }
+                        guard case .downloading = self.jobs[slug] else { return }
+                        self.jobs[slug] = .downloading(done: done, total: total)
                     }
                 }
-                state = .installed(listing)
+                jobs[slug] = nil
                 app.rescan()
             } catch is CancellationError {
-                state = .idle
-                urlChanged()
+                jobs[slug] = nil
             } catch {
-                state = .failed(listing, (error as? InstallError)?.message ?? error.localizedDescription)
+                jobs[slug] = .failed((error as? InstallError)?.message ?? error.localizedDescription)
             }
-            installTask = nil
+            installs[slug] = nil
         }
     }
 
-    /// Jump to the added theme in the library.
-    func show(_ listing: ThemeListing) {
+    /// Stops a download; nothing is added.
+    func cancel(_ slug: String) { installs[slug]?.cancel() }
+
+    /// Shows the theme's page in the Library.
+    func showInLibrary(_ theme: CatalogTheme) {
         guard let app else { return }
-        app.open(themeKey: "\(listing.repo.owner)/\(app.installer.folder(for: listing).lastPathComponent)")
-    }
-
-    // MARK: - WKUIDelegate: open target=_blank links in the same view
-
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
-        return nil
+        let key = libraryKey(for: theme)
+            ?? "\(theme.repo.owner)/\(app.installer.folder(for: theme).lastPathComponent)"
+        app.open(themeKey: key)
     }
 }
