@@ -1,0 +1,141 @@
+import Foundation
+
+/// How many times a theme has been installed through the marketplace.
+public struct InstallMetrics: Codable, Equatable, Sendable { public let total: Int, week: Int, month: Int }
+
+/// One theme from the marketplace's JSON catalog.
+public struct CatalogTheme: Identifiable, Equatable, Hashable, Sendable {
+    public var id: String { slug }
+    public let slug: String, name: String
+    public let repo: GitHubRepo
+    public let author: String
+    public let description: String
+    public let license: String?
+    public let isLight: Bool
+    public let hue: String
+    public let accent: String?, background: String?, foreground: String?
+    public let palette: [String]
+    public let wallpaperPaths: [String]
+    public let hasVideo: Bool
+    public let totalBytes: Int
+    public let commit: String
+    public let thumb: URL?, preview: URL?
+    public let placeholder: String?
+    public let stars: Int
+    public let added: Date?, pushed: Date?
+    public let tags: [String]
+    public let featured: Bool
+
+    public var page: URL { URL(string: "https://themes.omarchy.org/themes/\(slug)")! }
+    public var listing: ThemeListing { ThemeListing(repo: repo, name: name, author: author, page: page, blurb: description) }
+}
+
+public enum CatalogError: Error, Equatable, Sendable { case unsupportedSchema(Int), invalid, network(String) }
+
+public struct Catalog: Equatable, Sendable {
+    public let generatedAt: Date?
+    /// Visible themes only: not archived, and with at least one still wallpaper.
+    public let themes: [CatalogTheme]
+
+    public static let supportedSchema = 1
+
+    public static func parse(_ data: Data) throws -> Catalog {
+        guard let root = try? JSONDecoder().decode(Root.self, from: data) else { throw CatalogError.invalid }
+        guard root.schemaVersion == supportedSchema else { throw CatalogError.unsupportedSchema(root.schemaVersion) }
+        let themes = root.themes.compactMap { $0.entry?.theme }.filter { !$0.archived && !$0.theme.wallpaperPaths.isEmpty }
+        return Catalog(generatedAt: root.generatedAt.flatMap(parseDate), themes: themes.map(\.theme))
+    }
+
+    public static func parseMetrics(_ data: Data) -> [String: InstallMetrics] {
+        struct Doc: Decodable { let themes: [String: InstallMetrics] }
+        return (try? JSONDecoder().decode(Doc.self, from: data))?.themes ?? [:]
+    }
+
+    public func theme(slug: String) -> CatalogTheme? { themes.first { $0.slug == slug } }
+
+    public func themes(by author: String) -> [CatalogTheme] {
+        themes.filter { $0.author.caseInsensitiveCompare(author) == .orderedSame }
+    }
+
+    // MARK: Decoding
+
+    private static func parseDate(_ s: String) -> Date? {
+        if let d = try? Date(s, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) { return d }
+        if let d = try? Date(s, strategy: .iso8601) { return d }
+        return try? Date(s, strategy: .iso8601.year().month().day())
+    }
+
+    private static func isWallpaper(_ path: String) -> Bool {
+        path.wholeMatch(of: /backgrounds\/[^\/]+\.(jpg|jpeg|png|webp)/.ignoresCase()) != nil
+    }
+
+    private static func hex(_ s: String?) -> String? {
+        guard let s = s?.lowercased(), s.wholeMatch(of: /#[0-9a-f]{6}/) != nil else { return nil }
+        return s
+    }
+
+    private struct Root: Decodable {
+        let schemaVersion: Int
+        let generatedAt: String?
+        let themes: [Lenient]
+        enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version", generatedAt = "generated_at", themes }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+            generatedAt = try? c.decodeIfPresent(String.self, forKey: .generatedAt)
+            // Unsupported schemas may not have a decodable theme list; that is reported separately.
+            themes = (try? c.decode([Lenient].self, forKey: .themes)) ?? []
+        }
+    }
+
+    /// Wraps one element so a malformed entry becomes nil instead of failing the whole list.
+    private struct Lenient: Decodable {
+        let entry: Entry?
+        init(from decoder: Decoder) throws { entry = try? Entry(from: decoder) }
+    }
+
+    private struct Entry: Decodable {
+        struct Author: Decodable { let login: String? }
+        struct Backgrounds: Decodable { let has_video: Bool?, total_bytes: Int? }
+        struct Preview: Decodable { let src: String?, thumb: String?, placeholder: String? }
+
+        let slug: String, name: String, repo: String, commit: String
+        let author: Author?
+        let description: String?, license: String?, mode: String?, hue: String?
+        let colors: [String: String]?
+        let installed_files: [String]?
+        let backgrounds: Backgrounds?
+        let preview: Preview?
+        let pushed_at: String?, added_at: String?
+        let stars: Int?
+        let tags: [String]?
+        let featured: Bool?
+        let archived: Bool?
+
+        var theme: (theme: CatalogTheme, archived: Bool)? {
+            guard let gh = GitHubRepo.parse(repo) else { return nil }
+            let paths = (installed_files ?? []).filter(Catalog.isWallpaper).sorted()
+            let c = colors ?? [:]
+            var palette: [String] = []
+            for key in ["accent", "background", "foreground", "red", "green", "yellow", "blue", "magenta", "cyan"] {
+                if let h = Catalog.hex(c[key]), !palette.contains(h) { palette.append(h) }
+            }
+            var added: Date?
+            if let a = added_at { added = try? Date(a, strategy: .iso8601.year().month().day()) }
+            let t = CatalogTheme(
+                slug: slug, name: name, repo: gh,
+                author: author?.login ?? gh.owner,
+                description: description ?? "", license: license,
+                isLight: mode == "light", hue: hue ?? "",
+                accent: Catalog.hex(c["accent"]), background: Catalog.hex(c["background"]), foreground: Catalog.hex(c["foreground"]),
+                palette: palette, wallpaperPaths: paths,
+                hasVideo: backgrounds?.has_video ?? false, totalBytes: backgrounds?.total_bytes ?? 0,
+                commit: commit,
+                thumb: preview?.thumb.flatMap(URL.init(string:)), preview: preview?.src.flatMap(URL.init(string:)),
+                placeholder: preview?.placeholder,
+                stars: stars ?? 0, added: added, pushed: pushed_at.flatMap(Catalog.parseDate),
+                tags: tags ?? [], featured: featured ?? false)
+            return (t, archived ?? false)
+        }
+    }
+}

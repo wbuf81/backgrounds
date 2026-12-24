@@ -1,0 +1,745 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-24T12:00:52.092Z",
+  "omarchy_min": "4.0.0",
+  "themes": [
+    {
+      "slug": "01",
+      "name": "01",
+      "repo": "https://github.com/OldJobobo/omarchy-01-theme",
+      "author": {
+        "login": "OldJobobo",
+        "url": "https://github.com/OldJobobo"
+      },
+      "description": "A Evangelion Unit-01 Theme for Omarchy",
+      "license": null,
+      "mode": "dark",
+      "hue": "blue",
+      "colors": {
+        "accent": "#ab92fc",
+        "selection": "#402c56",
+        "muted": "#a1a0ad",
+        "background": "#201430",
+        "dark_background": "#14091e",
+        "darker_background": "#101010",
+        "lighter_background": "#39274d",
+        "foreground": "#e1d6f8",
+        "dark_foreground": "#a1a0ad",
+        "light_foreground": "#d4d4d4",
+        "bright_foreground": "#e1d6f8",
+        "red": "#bf2d2d",
+        "yellow": "#e6bb85",
+        "orange": "#d99145",
+        "green": "#87ff5f",
+        "cyan": "#a4d2ec",
+        "blue": "#ab92fc",
+        "magenta": "#ce67f0",
+        "brown": "#d99145",
+        "bright_red": "#db6088",
+        "bright_yellow": "#e6bb85",
+        "bright_green": "#87ff5f",
+        "bright_cyan": "#a4d2ec",
+        "bright_blue": "#b968fc",
+        "bright_magenta": "#ab92fc"
+      },
+      "generation": "hybrid",
+      "ignored_on_install": [
+        "alacritty.toml",
+        "foot.ini",
+        "ghostty.conf",
+        "hyprland.lua",
+        "kitty.conf",
+        "neovim.lua"
+      ],
+      "installed_files": [
+        "README.md",
+        "alacritty.toml",
+        "backgrounds/0-glitch-trio.jpg",
+        "backgrounds/1-dusk-eva.jpg",
+        "backgrounds/10-eva-bloom-minimal.jpg",
+        "backgrounds/11-neon-unit01.jpg",
+        "backgrounds/12-unit01-minimal.jpg",
+        "backgrounds/13-spear-charge.jpg",
+        "backgrounds/14-rei-pod.jpg",
+        "backgrounds/15-eva-skull-violet.jpg",
+        "backgrounds/16-running-unit01.jpg",
+        "backgrounds/17-berserk-closeup.jpg",
+        "backgrounds/18-apocalypse-halo.jpg",
+        "backgrounds/19-pixel-unit01.mp4",
+        "backgrounds/2-blade-rooftop.jpg",
+        "backgrounds/20-hacking-system.mp4",
+        "backgrounds/21-fatal-error-screen.mp4",
+        "backgrounds/3-rei-glitch.jpg",
+        "backgrounds/4-eva-skull-cyan.jpg",
+        "backgrounds/5-eva-ramiel-minimal.jpg",
+        "backgrounds/6-eva-orb-minimal.jpg",
+        "backgrounds/7-eva-mask-minimal.jpg",
+        "backgrounds/8-eva-angel-minimal.jpg",
+        "backgrounds/9-eva-core-minimal.jpg",
+        "backgrounds/shatter-mosaic-9285.mp4",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 23,
+        "has_video": true,
+        "total_bytes": 48028127
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/01/1901d71d3e4271b132641e89cb5d0fbaab6d13e5/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/01/1901d71d3e4271b132641e89cb5d0fbaab6d13e5/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#282838"
+      },
+      "commit": "1901d71d3e4271b132641e89cb5d0fbaab6d13e5",
+      "pushed_at": "2026-12-18T12:16:28Z",
+      "stars": 19,
+      "added_at": "2026-09-11",
+      "tags": [
+        "anime",
+        "evangelion",
+        "purple"
+      ],
+      "featured": false,
+      "warnings": [
+        "IGNORED_ON_INSTALL",
+        "PALETTE_UNKNOWN_KEYS",
+        "BACKGROUND_VIDEO",
+        "BACKGROUNDS_LARGE",
+        "BACKGROUND_HEAVY",
+        "BACKGROUND_HEAVY",
+        "NO_LICENSE_FILE",
+        "NON_THEME_PAYLOAD"
+      ],
+      "findings": [
+        {
+          "code": "IGNORED_ON_INSTALL",
+          "message": "These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: alacritty.toml, foot.ini, ghostty.conf, hyprland.lua, kitty.conf, neovim.lua."
+        },
+        {
+          "code": "PALETTE_UNKNOWN_KEYS",
+          "message": "Unknown keys are ignored by Omarchy: active_border_color, active_tab_background, cursor.",
+          "path": "colors.toml"
+        },
+        {
+          "code": "BACKGROUND_VIDEO",
+          "message": "Video backgrounds are supported but heavy; make sure the repo stays small."
+        },
+        {
+          "code": "BACKGROUNDS_LARGE",
+          "message": "backgrounds/ is 45.8 MB; re-encode with: `magick in.png -strip -resize '3840>' -quality 82 out.webp`"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "18.0 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/20-hacking-system.mp4"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "9.1 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/21-fatal-error-screen.mp4"
+        },
+        {
+          "code": "NO_LICENSE_FILE",
+          "message": "Add a LICENSE file (and credit wallpaper sources if they are not yours)."
+        },
+        {
+          "code": "NON_THEME_PAYLOAD",
+          "message": "Script, launcher or binary. It stays in your repository; a marketplace install does not check it out.",
+          "path": "init.sh"
+        }
+      ],
+      "archived": false,
+      "install": "omarchy theme install 01"
+    },
+    {
+      "slug": "aqua",
+      "name": "Aqua",
+      "repo": "https://github.com/dedeanth/omarchy-aqua-theme",
+      "author": {
+        "login": "dedeanth",
+        "url": "https://github.com/dedeanth"
+      },
+      "description": "Light Omarchy theme inspired by current macOS: neutral surfaces, system blue, vivid colors",
+      "license": "MIT",
+      "mode": "light",
+      "hue": "blue",
+      "colors": {
+        "accent": "#0a6fd6",
+        "selection": "#b5d5ff",
+        "muted": "#4a4e55",
+        "background": "#f6f6f6",
+        "dark_background": "#e8e8e8",
+        "darker_background": "#d6d6d6",
+        "lighter_background": "#ffffff",
+        "foreground": "#1d1d1f",
+        "dark_foreground": "#414144",
+        "light_foreground": "#313132",
+        "bright_foreground": "#000000",
+        "red": "#ff3b30",
+        "yellow": "#ffcc00",
+        "orange": "#ff9500",
+        "green": "#34c759",
+        "cyan": "#32ade6",
+        "blue": "#0a6fd6",
+        "magenta": "#af52de",
+        "brown": "#a2845e",
+        "bright_red": "#ff453a",
+        "bright_yellow": "#ffd60a",
+        "bright_green": "#30d158",
+        "bright_cyan": "#64d2ff",
+        "bright_blue": "#0a84ff",
+        "bright_magenta": "#bf5af2"
+      },
+      "generation": "native",
+      "ignored_on_install": [],
+      "installed_files": [
+        "LICENSE",
+        "README.md",
+        "backgrounds/1-aqua-flow.webp",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 1,
+        "has_video": false,
+        "total_bytes": 88540
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/aqua/fd996fd9345ee6f9cf9835d113bc80337981f29c/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/aqua/fd996fd9345ee6f9cf9835d113bc80337981f29c/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#f8f8f8"
+      },
+      "commit": "fd996fd9345ee6f9cf9835d113bc80337981f29c",
+      "pushed_at": "2026-11-04T06:09:08Z",
+      "stars": 0,
+      "added_at": "2026-11-04",
+      "tags": [
+        "blue",
+        "macos",
+        "minimal"
+      ],
+      "featured": false,
+      "warnings": [],
+      "findings": [],
+      "archived": false,
+      "install": "omarchy theme install aqua"
+    },
+    {
+      "slug": "black-hole",
+      "name": "Black Hole",
+      "repo": "https://github.com/Joeykrod/omarchy-black-hole-theme",
+      "author": {
+        "login": "Joeykrod",
+        "url": "https://github.com/Joeykrod"
+      },
+      "description": "Black Hole — a deep-space Omarchy theme with a looping black-hole wallpaper and hot-orange accent.",
+      "license": "MIT",
+      "mode": "dark",
+      "hue": "orange",
+      "colors": {
+        "accent": "#ff8a3d",
+        "selection": "#3a1f14",
+        "muted": "#5a5f78",
+        "background": "#05060a",
+        "dark_background": "#020308",
+        "darker_background": "#000000",
+        "lighter_background": "#11131f",
+        "foreground": "#d7dae6",
+        "dark_foreground": "#6b6f8a",
+        "light_foreground": "#eef0f8",
+        "bright_foreground": "#ffffff",
+        "red": "#ff4d6d",
+        "yellow": "#ffd166",
+        "orange": "#ff8a3d",
+        "green": "#7ee787",
+        "cyan": "#5ce1e6",
+        "blue": "#6ea8fe",
+        "magenta": "#c77dff",
+        "brown": "#8a5a3b",
+        "bright_red": "#ff7a90",
+        "bright_yellow": "#ffe08a",
+        "bright_green": "#a7f3b0",
+        "bright_cyan": "#9af7f9",
+        "bright_blue": "#a3c4ff",
+        "bright_magenta": "#e0b0ff"
+      },
+      "generation": "native",
+      "ignored_on_install": [],
+      "installed_files": [
+        "LICENSE",
+        "README.md",
+        "backgrounds/1-black-hole.mp4",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 1,
+        "has_video": true,
+        "total_bytes": 14752412
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/black-hole/71c392705fa95950a63709d8ee9719412184dc26/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/black-hole/71c392705fa95950a63709d8ee9719412184dc26/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#080808"
+      },
+      "commit": "71c392705fa95950a63709d8ee9719412184dc26",
+      "pushed_at": "2026-11-16T00:51:48Z",
+      "stars": 0,
+      "added_at": "2026-12-18",
+      "tags": [],
+      "featured": false,
+      "warnings": [
+        "BACKGROUND_VIDEO",
+        "BACKGROUND_HEAVY"
+      ],
+      "findings": [
+        {
+          "code": "BACKGROUND_VIDEO",
+          "message": "Video backgrounds are supported but heavy; make sure the repo stays small."
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "14.1 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/1-black-hole.mp4"
+        }
+      ],
+      "archived": false,
+      "install": "omarchy theme install black-hole"
+    },
+    {
+      "slug": "kanso",
+      "name": "Kanso",
+      "repo": "https://github.com/HANCORE-linux/omarchy-kanso-theme",
+      "author": {
+        "login": "HANCORE-linux",
+        "url": "https://github.com/HANCORE-linux"
+      },
+      "description": "Kansō (簡素) is the Japanese principle of simplicity and the elimination of clutter.",
+      "license": "MIT",
+      "mode": "dark",
+      "hue": "blue",
+      "colors": {
+        "accent": "#8ba4b0",
+        "selection": "#393b44",
+        "muted": "#797d82",
+        "background": "#090e13",
+        "dark_background": "#090e13",
+        "darker_background": "#090e13",
+        "lighter_background": "#1c1e25",
+        "foreground": "#c5c9c7",
+        "dark_foreground": "#a4a7a4",
+        "light_foreground": "#f2f1ef",
+        "bright_foreground": "#a4a7a4",
+        "red": "#c4746e",
+        "yellow": "#c4b28a",
+        "orange": "#dca561",
+        "green": "#8a9a7b",
+        "cyan": "#8ea4a2",
+        "blue": "#8ba4b0",
+        "magenta": "#a292a3",
+        "brown": "#b6927b",
+        "bright_red": "#e46876",
+        "bright_yellow": "#e6c384",
+        "bright_green": "#87a987",
+        "bright_cyan": "#7aa89f",
+        "bright_blue": "#7fb4ca",
+        "bright_magenta": "#938aa9"
+      },
+      "generation": "hybrid",
+      "ignored_on_install": [
+        "foot.ini",
+        "hyprland.lua",
+        "neovim.lua",
+        "vscode.json"
+      ],
+      "installed_files": [
+        "LICENSE",
+        "README.md",
+        "backgrounds/BG1.jpg",
+        "backgrounds/BG10.jpg",
+        "backgrounds/BG11.png",
+        "backgrounds/BG2.jpg",
+        "backgrounds/BG3.jpg",
+        "backgrounds/BG4.jpg",
+        "backgrounds/BG4b.jpg",
+        "backgrounds/BG5.jpg",
+        "backgrounds/BG6.jpg",
+        "backgrounds/BG7.jpg",
+        "backgrounds/BG8.jpg",
+        "backgrounds/BG9.jpg",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 12,
+        "has_video": false,
+        "total_bytes": 44166737
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/kanso/7c21523590545faf3c13b46b2061432c24347c5e/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/kanso/7c21523590545faf3c13b46b2061432c24347c5e/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#080818"
+      },
+      "commit": "7c21523590545faf3c13b46b2061432c24347c5e",
+      "pushed_at": "2026-10-05T12:24:54Z",
+      "stars": 35,
+      "added_at": "2026-09-11",
+      "tags": [],
+      "featured": false,
+      "warnings": [
+        "IGNORED_ON_INSTALL",
+        "PALETTE_UNKNOWN_KEYS",
+        "BACKGROUNDS_LARGE",
+        "BACKGROUND_HEAVY",
+        "VSCODE_EXTENSION"
+      ],
+      "findings": [
+        {
+          "code": "IGNORED_ON_INSTALL",
+          "message": "These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: foot.ini, hyprland.lua, neovim.lua, vscode.json."
+        },
+        {
+          "code": "PALETTE_UNKNOWN_KEYS",
+          "message": "Unknown keys are ignored by Omarchy: cursor.",
+          "path": "colors.toml"
+        },
+        {
+          "code": "BACKGROUNDS_LARGE",
+          "message": "backgrounds/ is 42.1 MB; re-encode with: `magick in.png -strip -resize '3840>' -quality 82 out.webp`"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "9.0 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/BG6.jpg"
+        },
+        {
+          "code": "VSCODE_EXTENSION",
+          "message": "vscode.json names the extension \"Webhooked.kanso-theme\", which is ignored on repo install anyway.",
+          "path": "vscode.json"
+        }
+      ],
+      "archived": false,
+      "install": "omarchy theme install kanso"
+    },
+    {
+      "slug": "lasthorizon",
+      "name": "Last Horizon",
+      "repo": "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme",
+      "author": {
+        "login": "HANCORE-linux",
+        "url": "https://github.com/HANCORE-linux"
+      },
+      "description": "A fleeting vision of twilight — where warmth, silence, and beauty fade into the sun’s final breath.",
+      "license": "MIT",
+      "mode": "dark",
+      "hue": "red",
+      "colors": {
+        "accent": "#b59790",
+        "selection": "#433b3e",
+        "muted": "#797b80",
+        "background": "#0c0b0c",
+        "dark_background": "#0c0b0c",
+        "darker_background": "#080708",
+        "lighter_background": "#201b1e",
+        "foreground": "#fafcfb",
+        "dark_foreground": "#cfd3cd",
+        "light_foreground": "#d6d3de",
+        "bright_foreground": "#e2dddc",
+        "red": "#c38b7b",
+        "yellow": "#6b5e73",
+        "orange": "#e2c1b8",
+        "green": "#87a9b0",
+        "cyan": "#a5a0b6",
+        "blue": "#b59790",
+        "magenta": "#c4d8e2",
+        "brown": "#96766e",
+        "bright_red": "#c38b7b",
+        "bright_yellow": "#6b5e73",
+        "bright_green": "#87a9b0",
+        "bright_cyan": "#a5a0b6",
+        "bright_blue": "#b59790",
+        "bright_magenta": "#c4d8e2"
+      },
+      "generation": "hybrid",
+      "ignored_on_install": [
+        "hyprland.lua",
+        "neovim.lua",
+        "vscode.json"
+      ],
+      "installed_files": [
+        "LICENSE",
+        "README.md",
+        "backgrounds/BG1.jpeg",
+        "backgrounds/BG2.png",
+        "backgrounds/BG3.jpg",
+        "backgrounds/BG4.png",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 4,
+        "has_video": false,
+        "total_bytes": 37212215
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/lasthorizon/6b82372a901cb69d0c1ac7e3326c53abd9b374cd/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/lasthorizon/6b82372a901cb69d0c1ac7e3326c53abd9b374cd/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#080808"
+      },
+      "commit": "6b82372a901cb69d0c1ac7e3326c53abd9b374cd",
+      "pushed_at": "2026-10-12T23:29:04Z",
+      "stars": 49,
+      "added_at": "2026-12-18",
+      "tags": [],
+      "featured": false,
+      "warnings": [
+        "IGNORED_ON_INSTALL",
+        "PALETTE_UNKNOWN_KEYS",
+        "BACKGROUNDS_LARGE",
+        "BACKGROUND_HEAVY",
+        "BACKGROUND_HEAVY",
+        "VSCODE_EXTENSION"
+      ],
+      "findings": [
+        {
+          "code": "IGNORED_ON_INSTALL",
+          "message": "These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: hyprland.lua, neovim.lua, vscode.json."
+        },
+        {
+          "code": "PALETTE_UNKNOWN_KEYS",
+          "message": "Unknown keys are ignored by Omarchy: active_border_color, active_tab_background, cursor.",
+          "path": "colors.toml"
+        },
+        {
+          "code": "BACKGROUNDS_LARGE",
+          "message": "backgrounds/ is 35.5 MB; re-encode with: `magick in.png -strip -resize '3840>' -quality 82 out.webp`"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "13.2 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/BG1.jpeg"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "10.3 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/BG4.png"
+        },
+        {
+          "code": "VSCODE_EXTENSION",
+          "message": "vscode.json names the extension \"local.theme-lasthorizon\", which is ignored on repo install anyway.",
+          "path": "vscode.json"
+        }
+      ],
+      "archived": false,
+      "install": "omarchy theme install lasthorizon"
+    },
+    {
+      "slug": "gone",
+      "name": "Kanso",
+      "repo": "https://github.com/HANCORE-linux/omarchy-kanso-theme",
+      "author": {
+        "login": "HANCORE-linux",
+        "url": "https://github.com/HANCORE-linux"
+      },
+      "description": "Kansō (簡素) is the Japanese principle of simplicity and the elimination of clutter.",
+      "license": "MIT",
+      "mode": "dark",
+      "hue": "blue",
+      "colors": {
+        "accent": "#8ba4b0",
+        "selection": "#393b44",
+        "muted": "#797d82",
+        "background": "#090e13",
+        "dark_background": "#090e13",
+        "darker_background": "#090e13",
+        "lighter_background": "#1c1e25",
+        "foreground": "#c5c9c7",
+        "dark_foreground": "#a4a7a4",
+        "light_foreground": "#f2f1ef",
+        "bright_foreground": "#a4a7a4",
+        "red": "#c4746e",
+        "yellow": "#c4b28a",
+        "orange": "#dca561",
+        "green": "#8a9a7b",
+        "cyan": "#8ea4a2",
+        "blue": "#8ba4b0",
+        "magenta": "#a292a3",
+        "brown": "#b6927b",
+        "bright_red": "#e46876",
+        "bright_yellow": "#e6c384",
+        "bright_green": "#87a987",
+        "bright_cyan": "#7aa89f",
+        "bright_blue": "#7fb4ca",
+        "bright_magenta": "#938aa9"
+      },
+      "generation": "hybrid",
+      "ignored_on_install": [
+        "foot.ini",
+        "hyprland.lua",
+        "neovim.lua",
+        "vscode.json"
+      ],
+      "installed_files": [
+        "LICENSE",
+        "README.md",
+        "backgrounds/BG1.jpg",
+        "backgrounds/BG10.jpg",
+        "backgrounds/BG11.png",
+        "backgrounds/BG2.jpg",
+        "backgrounds/BG3.jpg",
+        "backgrounds/BG4.jpg",
+        "backgrounds/BG4b.jpg",
+        "backgrounds/BG5.jpg",
+        "backgrounds/BG6.jpg",
+        "backgrounds/BG7.jpg",
+        "backgrounds/BG8.jpg",
+        "backgrounds/BG9.jpg",
+        "colors.toml",
+        "preview.png"
+      ],
+      "backgrounds": {
+        "count": 12,
+        "has_video": false,
+        "total_bytes": 44166737
+      },
+      "preview": {
+        "src": "https://cdn.themes.omarchy.org/v1/previews/kanso/7c21523590545faf3c13b46b2061432c24347c5e/1200.webp",
+        "thumb": "https://cdn.themes.omarchy.org/v1/previews/kanso/7c21523590545faf3c13b46b2061432c24347c5e/480.webp",
+        "width": 1200,
+        "height": 675,
+        "placeholder": "#080818"
+      },
+      "commit": "7c21523590545faf3c13b46b2061432c24347c5e",
+      "pushed_at": "2026-10-05T12:24:54Z",
+      "stars": 35,
+      "added_at": "2026-09-11",
+      "tags": [],
+      "featured": false,
+      "warnings": [
+        "IGNORED_ON_INSTALL",
+        "PALETTE_UNKNOWN_KEYS",
+        "BACKGROUNDS_LARGE",
+        "BACKGROUND_HEAVY",
+        "VSCODE_EXTENSION"
+      ],
+      "findings": [
+        {
+          "code": "IGNORED_ON_INSTALL",
+          "message": "These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: foot.ini, hyprland.lua, neovim.lua, vscode.json."
+        },
+        {
+          "code": "PALETTE_UNKNOWN_KEYS",
+          "message": "Unknown keys are ignored by Omarchy: cursor.",
+          "path": "colors.toml"
+        },
+        {
+          "code": "BACKGROUNDS_LARGE",
+          "message": "backgrounds/ is 42.1 MB; re-encode with: `magick in.png -strip -resize '3840>' -quality 82 out.webp`"
+        },
+        {
+          "code": "BACKGROUND_HEAVY",
+          "message": "9.0 MB; consider re-encoding as WebP.",
+          "path": "backgrounds/BG6.jpg"
+        },
+        {
+          "code": "VSCODE_EXTENSION",
+          "message": "vscode.json names the extension \"Webhooked.kanso-theme\", which is ignored on repo install anyway.",
+          "path": "vscode.json"
+        }
+      ],
+      "archived": true,
+      "install": "omarchy theme install kanso"
+    },
+    {
+      "slug": "broken",
+      "name": 7
+    },
+    {
+      "slug": "bare",
+      "name": "Bare",
+      "repo": "https://github.com/someone/omarchy-bare-theme",
+      "commit": "abc123",
+      "installed_files": [
+        "backgrounds/a b.jpg",
+        "backgrounds/intros/x.png",
+        "backgrounds/c.GIF",
+        "backgrounds/D.PNG"
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "slug": "featured",
+      "title": "Featured",
+      "description": "The curators' current favorites.",
+      "home": true,
+      "themes": [
+        "lumon-oldjobobo",
+        "city-783",
+        "crimson-gold",
+        "harbordark",
+        "forest-night"
+      ]
+    },
+    {
+      "slug": "winter",
+      "title": "Winter Collection",
+      "description": "Snow, frost and holiday vibes, for the cold months.",
+      "from": "12-01",
+      "until": "01-05",
+      "themes": [
+        "omaclaus",
+        "sleighride",
+        "nisse",
+        "everforest-alpine-snow",
+        "underbough",
+        "nordic-nightfall",
+        "yuletide",
+        "snow",
+        "frost",
+        "japan-night-hirosaki-yukiakari",
+        "christmas",
+        "alpine-60",
+        "omarchmas",
+        "lone-snow",
+        "nordr"
+      ]
+    },
+    {
+      "slug": "let-there-be-light",
+      "title": "Let there be light",
+      "description": "Light themes worth leaving the dark for.",
+      "themes": [
+        "coffee-day",
+        "roseofdune",
+        "harbor",
+        "mapquest",
+        "vellum"
+      ]
+    },
+    {
+      "slug": "less-is-more",
+      "title": "Less is more",
+      "description": "Quiet, minimal and monochrome desktops that stay out of the way.",
+      "themes": [
+        "black_arch",
+        "felix",
+        "hinterlands",
+        "oxocarbon",
+        "midnight",
+        "vesper",
+        "black-sand"
+      ]
+    }
+  ]
+}

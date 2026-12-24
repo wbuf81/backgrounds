@@ -1,0 +1,42 @@
+import Testing
+import Foundation
+@testable import BackgroundsCore
+
+@Test func parsesCatalogEntry() throws {
+    let c = try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json")))
+    let t = try #require(c.theme(slug: "lasthorizon"))
+    #expect(t.name == "Last Horizon")
+    #expect(t.repo == GitHubRepo(owner: "HANCORE-linux", name: "omarchy-lasthorizon-theme"))
+    #expect(t.author == "HANCORE-linux")
+    #expect(!t.isLight && t.hue == "red" && t.accent == "#b59790")
+    #expect(t.wallpaperPaths == ["backgrounds/BG1.jpeg", "backgrounds/BG2.png", "backgrounds/BG3.jpg", "backgrounds/BG4.png"])
+    #expect(t.commit == "6b82372a901cb69d0c1ac7e3326c53abd9b374cd")
+    #expect(t.thumb?.absoluteString.hasSuffix("/480.webp") == true)
+    #expect(t.page.absoluteString == "https://themes.omarchy.org/themes/lasthorizon")
+    #expect(c.theme(slug: "aqua")?.isLight == true)
+}
+
+@Test func hidesArchivedVideoOnlyAndBrokenThemes() throws {
+    let c = try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json")))
+    #expect(c.theme(slug: "gone") == nil)        // archived
+    #expect(c.theme(slug: "black-hole") == nil)  // only an mp4
+    #expect(c.theme(slug: "broken") == nil)      // wrong type; the rest still loads
+    #expect(c.themes.count == 5)                 // lasthorizon, kanso, 01, aqua, bare
+}
+
+@Test func toleratesMissingOptionalFieldsAndFiltersWallpapers() throws {
+    let t = try #require(try Catalog.parse(Data(contentsOf: fixtureURL("catalog.json"))).theme(slug: "bare"))
+    #expect(t.wallpaperPaths == ["backgrounds/D.PNG", "backgrounds/a b.jpg"])
+    #expect(t.description == "" && t.stars == 0 && t.tags.isEmpty && t.thumb == nil && t.added == nil)
+}
+
+@Test func rejectsUnknownSchemaAndGarbage() {
+    #expect(throws: CatalogError.unsupportedSchema(2)) { try Catalog.parse(Data(#"{"schema_version":2,"themes":[]}"#.utf8)) }
+    #expect(throws: CatalogError.invalid) { try Catalog.parse(Data("<html>".utf8)) }
+}
+
+@Test func parsesMetrics() throws {
+    let m = Catalog.parseMetrics(try Data(contentsOf: fixtureURL("metrics.json")))
+    #expect(m["kanso"] == InstallMetrics(total: 9, week: 2, month: 5))
+    #expect(Catalog.parseMetrics(Data("nope".utf8)).isEmpty)
+}
