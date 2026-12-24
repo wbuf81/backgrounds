@@ -3,14 +3,19 @@ import ImageIO
 
 /// Minimal HTTP GET, injectable for tests.
 public protocol HTTPClient: Sendable {
-    func get(_ url: URL) async throws -> (Data, HTTPURLResponse)
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse)
+}
+
+extension HTTPClient {
+    public func get(_ url: URL) async throws -> (Data, HTTPURLResponse) { try await get(url, headers: [:]) }
 }
 
 /// URLSession-backed client. GitHub requires a User-Agent.
 public struct URLSessionHTTPClient: HTTPClient {
     public init() {}
-    public func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
+    public func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
         var req = URLRequest(url: url, timeoutInterval: 60)
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         req.setValue("Backgrounds-macOS", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw InstallError.network("Unexpected response") }

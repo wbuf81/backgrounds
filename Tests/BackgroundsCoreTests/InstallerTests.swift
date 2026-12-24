@@ -51,11 +51,12 @@ import UniformTypeIdentifiers
 
 final class FakeHTTP: HTTPClient, @unchecked Sendable {
     var routes: [String: (Int, [String: String], Data)] = [:]
-    var requested: [String] = []
+    var requests: [(url: String, headers: [String: String])] = []
+    var requested: [String] { requests.map(\.url) }
     /// URLs that fail like a dropped connection.
     var failing: Set<String> = []
-    func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
-        requested.append(url.absoluteString)
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        requests.append((url.absoluteString, headers))
         if failing.contains(url.absoluteString) { throw URLError(.networkConnectionLost) }
         let (code, headers, data) = routes[url.absoluteString] ?? (404, [:], Data())
         return (data, HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: headers)!)
