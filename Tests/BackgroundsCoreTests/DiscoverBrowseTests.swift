@@ -80,6 +80,11 @@ struct DiscoverBrowseTests {
         #expect(DiscoverSort.updated.label == "Recently Updated")
     }
 
+    @Test func offersMetricSortsOnlyWithMetrics() {
+        #expect(DiscoverSort.offered(hasMetrics: true) == DiscoverSort.allCases)
+        #expect(DiscoverSort.offered(hasMetrics: false) == [.stars, .newest, .updated, .wallpapers, .name])
+    }
+
     @Test func filtersEachWay() {
         let n = now
         func ago(_ days: Int) -> String {

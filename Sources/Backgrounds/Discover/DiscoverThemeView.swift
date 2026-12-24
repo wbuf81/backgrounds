@@ -123,7 +123,11 @@ struct DiscoverThemeView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             section("Theme by") {
-                Text(theme.author).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+                Button { discover.showAuthor(theme.author) } label: {
+                    Text(theme.author).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.text)
+                }
+                .buttonStyle(.plain)
+                .help("See every theme by \(theme.author)")
             }
             divider
             section("About") {
@@ -135,14 +139,24 @@ struct DiscoverThemeView: View {
                     if !theme.tags.isEmpty {
                         FlowLayout(spacing: 6) {
                             ForEach(Array(theme.tags.enumerated()), id: \.offset) { _, t in
-                                Text(t).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.text.opacity(0.85))
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(accent.opacity(0.18), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(accent.opacity(0.35)))
+                                Button { discover.search(t) } label: {
+                                    Text(t).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.text.opacity(0.85))
+                                        .padding(.horizontal, 8).padding(.vertical, 3)
+                                        .background(accent.opacity(0.18), in: Capsule())
+                                        .overlay(Capsule().strokeBorder(accent.opacity(0.35)))
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Search for “\(t)”")
                             }
                         }
                     }
-                    HStack(spacing: 8) {
+                    FlowLayout(spacing: 8) {
+                        if theme.accent != nil {
+                            Button { discover.moreLike(theme) } label: { Label("More like this", systemImage: "paintpalette") }
+                                .buttonStyle(PanelButtonStyle())
+                                .help("Themes with an accent color close to this one's")
+                        }
                         Button { NSWorkspace.shared.open(theme.repo.url) } label: {
                             Label("Open on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                         }

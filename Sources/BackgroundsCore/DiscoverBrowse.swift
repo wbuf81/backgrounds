@@ -17,6 +17,11 @@ public enum DiscoverSort: String, CaseIterable, Codable, Sendable {
 
     /// Sorts that need install counts from the marketplace.
     public var needsMetrics: Bool { self == .trending || self == .installs }
+
+    /// The sorts worth offering: the install-count sorts only once there are install counts.
+    public static func offered(hasMetrics: Bool) -> [DiscoverSort] {
+        hasMetrics ? allCases : allCases.filter { !$0.needsMetrics }
+    }
 }
 
 public enum LibraryPresence: String, Codable, Sendable { case any, inLibrary, notInLibrary }

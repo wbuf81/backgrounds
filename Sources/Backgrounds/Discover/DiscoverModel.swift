@@ -27,6 +27,14 @@ import Combine
     @Published private(set) var metrics: [String: InstallMetrics] = [:]
     /// "Couldn't refresh…" while an older cached catalog is shown.
     @Published private(set) var notice: String?
+    /// True while the catalog is being fetched (the Refresh button spins).
+    @Published private(set) var loading = false
+    /// Search text. Not remembered between launches, and separate from the Library's.
+    @Published var query = ""
+    /// Sort and filters, remembered between launches.
+    @Published var options: DiscoverOptions { didSet { settings.discoverOptions = options } }
+    /// Bumped to scroll the grid back to the top.
+    @Published private(set) var scrollToTop = 0
     /// [] = grid, [slug] = theme page.
     @Published var path: [String] = []
     /// Downloads in progress or failed, by slug.
@@ -38,6 +46,7 @@ import Combine
     @Published private var libraryRepos: [String: String] = [:]
 
     private weak var app: AppModel?
+    private let settings = SettingsStore(defaults: .standard)
     private var loadTask: Task<Void, Never>?
     private var lastLoaded: Date?
     private var installs: [String: Task<Void, Never>] = [:]
@@ -47,6 +56,7 @@ import Combine
 
     init(app: AppModel) {
         self.app = app
+        options = settings.discoverOptions
         app.$themes
             .map { themes in
                 var index: [String: String] = [:]
@@ -61,8 +71,52 @@ import Combine
             .store(in: &subscriptions)
     }
 
-    /// The themes shown in the grid, in catalog order (search, sort and filters come later).
-    var visible: [CatalogTheme] { catalog?.themes ?? [] }
+    /// The themes shown in the grid, searched, filtered and sorted.
+    var visible: [CatalogTheme] { options.apply(to: catalog?.themes ?? [], query: query, context: context) }
+
+    /// What filters and sorts need to know about the library and the marketplace.
+    var context: DiscoverContext {
+        var c = DiscoverContext()
+        c.inLibrary = Set((catalog?.themes ?? []).filter(isInLibrary).map(\.slug))
+        c.metrics = metrics
+        return c
+    }
+
+    /// True when a search or any filter narrows the grid.
+    var isNarrowed: Bool {
+        !query.trimmingCharacters(in: .whitespaces).isEmpty || options.activeFilterCount > 0
+    }
+
+    // MARK: Search
+
+    /// Searches for `text` with the filters cleared (the sort is kept), back on the grid at the top.
+    func search(_ text: String) {
+        options.clearFilters()
+        query = text
+        showGrid()
+        scrollToTop += 1
+    }
+
+    /// Everything by one author.
+    func showAuthor(_ login: String) { search(login) }
+
+    /// Themes whose accent looks like this one's. Nothing happens for a theme without an accent.
+    func moreLike(_ theme: CatalogTheme) {
+        guard let accent = theme.accent, let hex = ColorSearch.hex(accent) else { return }
+        search(hex)
+    }
+
+    /// Typing in the search field: the results are on the grid, so leave a theme page to show them.
+    func edit(query text: String) {
+        query = text
+        if !path.isEmpty { showGrid() }
+    }
+
+    /// Clears the search and the filters, keeping the sort.
+    func clearSearch() {
+        query = ""
+        options.clearFilters()
+    }
 
     // MARK: Loading
 
@@ -79,6 +133,7 @@ import Combine
         guard loadTask == nil, let app else { return }
         let store = app.catalogStore
         if catalog == nil { phase = .loading }
+        loading = true
         loadTask = Task {
             if catalog == nil {
                 // Show the cached copy straight away while a stale one refreshes.
@@ -94,6 +149,7 @@ import Combine
             // A failed refresh leaves the cached copy up; reopening Discover should try again.
             if result.error == nil { lastLoaded = Date() }
             loadTask = nil
+            loading = false
         }
     }
 
@@ -227,8 +283,8 @@ import Combine
         }
     }
 
-    /// The link bar sits at the bottom of the grid, so leave a theme page to show it.
-    private func showGrid() {
+    /// Leaves a theme page (and its viewer) for the grid.
+    func showGrid() {
         viewer = nil
         path = []
     }

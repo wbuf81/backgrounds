@@ -68,23 +68,31 @@ struct HeaderTitle: View {
     }
 }
 
-/// "1,012 themes" once the catalog has loaded.
+/// "1,012 themes" once the catalog has loaded, counting only what the search and filters leave.
+/// While a hex color is in the search box, a swatch of it sits beside the count.
 private struct DiscoverCount: View {
     @ObservedObject var discover: DiscoverModel
 
     var body: some View {
         if discover.catalog != nil {
             let n = discover.visible.count
-            Text("\(n.formatted()) theme\(n == 1 ? "" : "s")")
-                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+            HStack(alignment: .center, spacing: 6) {
+                if let hex = ColorSearch.firstHex(in: discover.query) {
+                    Circle().fill(Color(hex: hex)).frame(width: 9, height: 9)
+                        .overlay(Circle().strokeBorder(.white.opacity(0.25)))
+                        .help("Closest to \(hex)")
+                        .accessibilityLabel("Searching by color \(hex)")
+                }
+                Text("\(n.formatted()) theme\(n == 1 ? "" : "s")")
+                    .font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.muted)
+            }
         }
     }
 }
 
-/// Search, filters, rescan and settings, shown in the window toolbar's trailing slot.
+/// Search, sort, filters, rescan (Library) or refresh (Discover), and settings, shown in the window toolbar's trailing slot.
 struct HeaderControls: View {
     @ObservedObject var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var searchFocused: FocusState<Bool>.Binding
 
     var body: some View {
@@ -94,18 +102,15 @@ struct HeaderControls: View {
                 sortMenu
                 filterMenu
             } else {
-                DiscoverLinkField(discover: model.discover)
+                DiscoverControls(discover: model.discover, searchFocused: searchFocused)
             }
             if let u = model.visibleUpdate { updateMenu(u) }
-            Button { model.rescan() } label: {
-                Image(systemName: "arrow.clockwise")
-                    .rotationEffect(.degrees(model.scanning && !reduceMotion ? 360 : 0))
-                    .animation(model.scanning && !reduceMotion ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default,
-                               value: model.scanning)
+            if model.screen == .library {
+                Button { model.rescan() } label: { SpinningRefresh(spinning: model.scanning) }
+                    .buttonStyle(IconButtonStyle())
+                    .accessibilityLabel(model.scanning ? "Rescanning library" : "Rescan library")
+                    .help("Rescan your Backgrounds folder for new themes (⌘R)")
             }
-            .buttonStyle(IconButtonStyle())
-            .accessibilityLabel(model.scanning ? "Rescanning library" : "Rescan library")
-            .help("Rescan your Backgrounds folder for new themes (⌘R)")
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .accessibilityLabel("Settings")
@@ -190,28 +195,152 @@ struct HeaderControls: View {
     }
 
     private var search: some View {
+        SearchField(prompt: "Search themes", text: $model.query, focused: searchFocused)
+    }
+}
+
+/// The toolbar's search box, shared by the Library and Discover (each with its own text).
+private struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    var width: CGFloat = 220
+
+    var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Palette.faint)
-            TextField("Search themes", text: $model.query)
+            TextField(prompt, text: $text)
                 .textFieldStyle(.plain).font(.system(size: 13.5))
-                .focused(searchFocused)
+                .focused(focused)
             Text("/").font(.system(size: 11)).foregroundStyle(Palette.faint)
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line2))
-                .opacity(model.query.isEmpty ? 1 : 0)
+                .opacity(text.isEmpty ? 1 : 0)
         }
         .padding(.horizontal, 11)
-        .frame(width: 220, height: 30)
-        .background(searchFocused.wrappedValue ? Color(hex: "#1f1f24") : Palette.panel2,
+        .frame(width: width, height: 30)
+        .background(focused.wrappedValue ? Color(hex: "#1f1f24") : Palette.panel2,
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .strokeBorder(searchFocused.wrappedValue ? Palette.line2 : Palette.line))
+            .strokeBorder(focused.wrappedValue ? Palette.line2 : Palette.line))
+    }
+}
+
+/// The refresh arrow, turning while `spinning` (unless Reduce Motion is on).
+private struct SpinningRefresh: View {
+    let spinning: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image(systemName: "arrow.clockwise")
+            .rotationEffect(.degrees(spinning && !reduceMotion ? 360 : 0))
+            .animation(spinning && !reduceMotion ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default,
+                       value: spinning)
+    }
+}
+
+/// Discover's search, sort, filters, link box and refresh.
+private struct DiscoverControls: View {
+    @ObservedObject var discover: DiscoverModel
+    var searchFocused: FocusState<Bool>.Binding
+    @State private var showingLink = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SearchField(prompt: "Search name, artist, tag or color",
+                        text: Binding(get: { discover.query }, set: { discover.edit(query: $0) }),
+                        focused: searchFocused, width: 240)
+            sortMenu
+            filterMenu
+            linkButton
+            Button { discover.refresh() } label: { SpinningRefresh(spinning: discover.loading) }
+                .buttonStyle(IconButtonStyle())
+                .disabled(discover.loading)
+                .accessibilityLabel(discover.loading ? "Refreshing the marketplace" : "Refresh the marketplace")
+                .help("Check the marketplace for new themes")
+        }
+    }
+
+    private var sortMenu: some View {
+        let sort = discover.options.effectiveSort(metrics: discover.metrics)
+        return Menu {
+            Picker("Sort By", selection: Binding(get: { sort }, set: { discover.options.sort = $0 })) {
+                ForEach(DiscoverSort.offered(hasMetrics: !discover.metrics.isEmpty), id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 11)).foregroundStyle(Palette.muted)
+                Text(sort.label)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.muted)
+            }
+        }
+        .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Sort by \(sort.label)")
+        .help("Sort themes (a color in the search sorts by closeness to it instead)")
+    }
+
+    private var filterMenu: some View {
+        let o = $discover.options
+        let count = discover.options.activeFilterCount
+        return Menu {
+            Picker("Appearance", selection: o.tone) {
+                Text("Dark and Light").tag(Tone.all)
+                Text("Dark").tag(Tone.dark)
+                Text("Light").tag(Tone.light)
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Toggle(isOn: o.featuredOnly) { Label("Featured", systemImage: "star") }
+            Toggle(isOn: o.newOnly) { Label("New", systemImage: "sparkles") }
+            Divider()
+            Picker("Library", selection: o.presence) {
+                Text("In Library or Not").tag(LibraryPresence.any)
+                Text("In Library").tag(LibraryPresence.inLibrary)
+                Text("Not in Library").tag(LibraryPresence.notInLibrary)
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Picker(selection: o.hue) {
+                Text("Any").tag("")
+                Divider()
+                ForEach(ColorSearch.hues, id: \.self) { Text($0.capitalized).tag($0) }
+            } label: {
+                Label("Color", systemImage: "paintpalette")
+            }
+            .pickerStyle(.menu)
+            if count > 0 {
+                Divider()
+                Button("Clear Filters") { discover.options.clearFilters() }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: count > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                    .font(.system(size: 12)).foregroundStyle(count > 0 ? Palette.text : Palette.muted)
+                Text(count > 0 ? "Filters · \(count)" : "Filter").monospacedDigit()
+            }
+        }
+        .menuStyle(.button).buttonStyle(PanelButtonStyle()).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(count > 0 ? "Filters, \(count) active" : "Filter")
+        .help("Filter by appearance, featured, new, library or color")
+    }
+
+    /// The link box, behind a button so the toolbar fits the narrowest window.
+    private var linkButton: some View {
+        Button { showingLink.toggle() } label: { Image(systemName: "link") }
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel("Add from a link")
+            .help("Paste a themes.omarchy.org or GitHub link to a theme")
+            .popover(isPresented: $showingLink, arrowEdge: .bottom) {
+                DiscoverLinkField(discover: discover) { showingLink = false }.padding(12)
+            }
     }
 }
 
 /// Discover's link box: a themes.omarchy.org or GitHub link, for themes the grid doesn't list.
 private struct DiscoverLinkField: View {
     let discover: DiscoverModel
+    let onSubmit: () -> Void
     @State private var link = ""
 
     var body: some View {
@@ -219,12 +348,11 @@ private struct DiscoverLinkField: View {
             Image(systemName: "link").font(.system(size: 12)).foregroundStyle(Palette.faint)
             TextField("Paste a GitHub link", text: $link)
                 .textFieldStyle(.plain).font(.system(size: 13))
-                .onSubmit { discover.openLink(link); link = "" }
+                .onSubmit { discover.openLink(link); link = ""; onSubmit() }
         }
         .padding(.horizontal, 10)
-        .frame(width: 220, height: 30)
+        .frame(width: 300, height: 30)
         .background(Palette.panel2, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.line))
-        .help("Paste a themes.omarchy.org or GitHub link to a theme")
     }
 }

@@ -32,6 +32,11 @@ public enum ColorSearch {
         }
     }
 
+    /// The first word of a search that is a hex color (the one Discover ranks by), else nil.
+    public static func firstHex(in query: String) -> String? {
+        query.split(whereSeparator: \.isWhitespace).lazy.compactMap { hex(String($0)) }.first
+    }
+
     /// A hue for a color name: the nine hues plus synonyms. Else nil.
     public static func hue(_ word: String) -> String? {
         let w = word.lowercased()

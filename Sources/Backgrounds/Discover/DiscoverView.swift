@@ -50,18 +50,42 @@ struct DiscoverView: View {
     }
 
     private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
-                ForEach(discover.visible) { t in
-                    DiscoverCard(theme: t, inLibrary: discover.isInLibrary(t),
-                                 onOpen: { discover.open(t.slug) })
+        let themes = discover.visible
+        return ScrollViewReader { proxy in
+            ScrollView {
+                Color.clear.frame(height: 0).id(Self.top)
+                if themes.isEmpty {
+                    noMatches.padding(.vertical, 90)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 22)], spacing: 22) {
+                        ForEach(themes) { t in
+                            DiscoverCard(theme: t, inLibrary: discover.isInLibrary(t),
+                                         onOpen: { discover.open(t.slug) })
+                        }
+                    }
+                    .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 40)
+                    .frame(maxWidth: 1680)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 40)
-            .frame(maxWidth: 1680)
-            .frame(maxWidth: .infinity)
+            .scrollContentBackground(.hidden)
+            // New results start at the top.
+            .onChange(of: discover.scrollToTop) { proxy.scrollTo(Self.top, anchor: .top) }
+            .onChange(of: discover.query) { proxy.scrollTo(Self.top, anchor: .top) }
+            .onChange(of: discover.options) { proxy.scrollTo(Self.top, anchor: .top) }
         }
-        .scrollContentBackground(.hidden)
+    }
+
+    private static let top = "top"
+
+    private var noMatches: some View {
+        VStack(spacing: 14) {
+            Text("No themes match").font(.system(size: 14)).foregroundStyle(Palette.muted)
+            if discover.isNarrowed {
+                Button("Clear filters") { discover.clearSearch() }.buttonStyle(PanelButtonStyle())
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var browserButton: some View {

@@ -32,4 +32,11 @@ struct ColorSearchTests {
         #expect(ColorSearch.distance(orange, "nope") == nil)
         #expect(ColorSearch.distance(orange, "#2040ff") == ColorSearch.distance("#2040ff", orange))
     }
+
+    @Test func findsTheFirstHexInAQuery() {
+        #expect(ColorSearch.firstHex(in: "dark #FF8800 #00ff00") == "#ff8800")
+        #expect(ColorSearch.firstHex(in: "  ff8800 ") == "#ff8800")
+        #expect(ColorSearch.firstHex(in: "facade teal") == nil)
+        #expect(ColorSearch.firstHex(in: "") == nil)
+    }
 }

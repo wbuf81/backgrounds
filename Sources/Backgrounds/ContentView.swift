@@ -65,18 +65,27 @@ struct ContentView: View {
         }
     }
 
-    /// "/" focuses search, Esc clears search / goes back. The viewer handles its own keys first.
+    /// "/" and ⌘F focus search, Esc clears search / goes back. The viewer handles its own keys first.
     private func installKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             if model.handleViewerKey(e) { return nil }
             let typing = NSApp.keyWindow?.firstResponder is NSTextView
-            if e.charactersIgnoringModifiers == "/" && !typing && model.path.isEmpty && model.screen == .library {
+            let key = e.charactersIgnoringModifiers
+            let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let onGrid = model.screen == .library ? model.path.isEmpty : model.discover.path.isEmpty
+            if onGrid && ((key == "/" && !typing) || (key == "f" && mods == .command)) {
                 searchFocused = true
                 return nil
             }
             if e.keyCode == 53 { // Esc
-                if typing && searchFocused { model.query = ""; searchFocused = false; return nil }
+                if model.screen == .discover {
+                    // Clear the search first, then go back from a theme page.
+                    let discover = model.discover
+                    if typing && searchFocused && !discover.query.isEmpty { discover.query = ""; return nil }
+                } else if typing && searchFocused {
+                    model.query = ""; searchFocused = false; return nil
+                }
                 if model.goBack() { return nil }
             }
             // ⌘[ goes back, like Finder and Safari.
