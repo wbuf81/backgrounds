@@ -96,7 +96,7 @@ let lib = [
 
 @Test func installerMarksThemesAsFromDiscover() async throws {
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: lhFake())
+    let installer = ThemeInstaller(root: root, http: lhFake(), trasher: FakeTrasher())
     _ = try await installer.install(try await installer.inspect(ThemeListing(repo: lhRepo, name: "Last Horizon")))
     #expect(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
         .meta(source: "HANCORE-linux", folder: "Last Horizon")?.discover == true)

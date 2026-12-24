@@ -97,7 +97,7 @@ func lhFake() -> FakeHTTP {
 
 @Test func installDownloadsImagesAndWritesMetadata() async throws {
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: lhFake())
+    let installer = ThemeInstaller(root: root, http: lhFake(), trasher: FakeTrasher())
     let listing = ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux")
     #expect(installer.isInstalled(listing) == false)
     let folder = try await installer.install(try await installer.inspect(listing))
@@ -120,7 +120,7 @@ func lhFake() -> FakeHTTP {
     let f = lhFake()
     f.routes[rawBase + "backgrounds/BG%202.png"] = (200, [:], Data("<html>not found</html>".utf8))
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: f)
+    let installer = ThemeInstaller(root: root, http: f, trasher: FakeTrasher())
     let folder = try await installer.install(try await installer.inspect(ThemeListing(repo: lhRepo)))
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["BG1.jpeg"])
 }
@@ -139,7 +139,7 @@ func lhFake() -> FakeHTTP {
     f.routes[rawBase + "backgrounds/BG1.jpeg"] = (404, [:], Data())
     f.routes[rawBase + "backgrounds/BG%202.png"] = (200, [:], Data("nope".utf8))
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: f)
+    let installer = ThemeInstaller(root: root, http: f, trasher: FakeTrasher())
     let remote = try await installer.inspect(ThemeListing(repo: lhRepo))
     await #expect(throws: InstallError.noWallpapers) { _ = try await installer.install(remote) }
     #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
@@ -212,7 +212,7 @@ func lhFake() -> FakeHTTP {
     try ThemesFile.upsert(root: root, source: "HANCORE-linux", folder: "Last Horizon",
                           meta: ThemeMeta(display: "Last Horizon", light: false, colors: nil,
                                           repo: URL(string: "https://github.com/HANCORE-linux/omarchy-lasthorizon-theme"), works: nil))
-    let installer = ThemeInstaller(root: root, http: FakeHTTP())
+    let installer = ThemeInstaller(root: root, http: FakeHTTP(), trasher: FakeTrasher())
     let fromLink = ThemeListing(repo: lhRepo)            // name would be "Lasthorizon"
     #expect(installer.isInstalled(fromLink))
     #expect(installer.folder(for: fromLink).lastPathComponent == "Last Horizon")
@@ -262,7 +262,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
     let root = tempDir()
-    let folder = try await ThemeInstaller(root: root, http: f).install(t)
+    let folder = try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     #expect(f.requests.allSatisfy { URL(string: $0.url)?.host == "raw.githubusercontent.com" })
     #expect(f.requests.allSatisfy { $0.url.contains(t.commit) })
     #expect(folder.path == root.appendingPathComponent("HANCORE-linux/Last Horizon").path)
@@ -273,7 +273,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     let t = try lhCatalogTheme()
     let (f, served) = catalogFake(t)
     let root = tempDir()
-    try await ThemeInstaller(root: root, http: f).install(t)
+    try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     let m = try #require(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
         .meta(source: "HANCORE-linux", folder: "Last Horizon"))
     #expect(m.slug == "lasthorizon" && m.commit == t.commit && m.discover == true)
@@ -294,7 +294,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     let bad = t.wallpaperPaths[0]
     f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: bad)!.absoluteString] = (200, [:], html)
     let root = tempDir()
-    let folder = try await ThemeInstaller(root: root, http: f).install(t)
+    let folder = try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     let files = try #require(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
         .meta(source: "HANCORE-linux", folder: "Last Horizon")?.files)
     let rec = try #require(files.first { $0.path == bad })
@@ -307,7 +307,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     let (f, _) = catalogFake(t)
     f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: t.wallpaperPaths[2])!.absoluteString] = (500, [:], Data())
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: f)
+    let installer = ThemeInstaller(root: root, http: f, trasher: FakeTrasher())
     await #expect(throws: InstallError.http(500)) { try await installer.install(t) }
     #expect(!FileManager.default.fileExists(atPath: installer.folder(for: t).path))
 }
@@ -332,7 +332,7 @@ private func contents(_ dir: URL) -> [String: Data] {
     writeImage(dir.appendingPathComponent("mine.jpg"), gray: 0.3, type: .jpeg)
     let before = contents(root)
     await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
-        try await ThemeInstaller(root: root, http: f).install(t)
+        try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     }
     #expect(contents(root) == before)
     #expect(f.requests.isEmpty)
@@ -343,12 +343,12 @@ private func contents(_ dir: URL) -> [String: Data] {
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
     let root = tempDir()
-    try await ThemeInstaller(root: root, http: f).install(t)
+    try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     // The same folder, now recorded for a different slug.
     try ThemesFile.update(root: root, source: "HANCORE-linux", folder: "Last Horizon") { $0.slug = "other" }
     let before = contents(root)
     await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
-        try await ThemeInstaller(root: root, http: f).install(t)
+        try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     }
     #expect(contents(root) == before)
 }
@@ -357,12 +357,12 @@ private func contents(_ dir: URL) -> [String: Data] {
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
     let root = tempDir()
-    let dir = try await ThemeInstaller(root: root, http: f).install(t)
+    let dir = try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     writeImage(dir.appendingPathComponent("mine.png"), gray: 0.3)
     try FileManager.default.createDirectory(at: dir.appendingPathComponent("sub"), withIntermediateDirectories: false)
     let before = contents(root)
     await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) {
-        try await ThemeInstaller(root: root, http: f).install(t)
+        try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     }
     #expect(contents(root) == before)
 }
@@ -372,7 +372,7 @@ private func contents(_ dir: URL) -> [String: Data] {
     let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try Data("notes".utf8).write(to: dir.appendingPathComponent("notes.txt"))
-    let installer = ThemeInstaller(root: root, http: lhFake())
+    let installer = ThemeInstaller(root: root, http: lhFake(), trasher: FakeTrasher())
     let remote = try await installer.inspect(ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux"))
     let before = contents(root)
     await #expect(throws: InstallError.alreadyInLibrary("HANCORE-linux/Last Horizon")) { try await installer.install(remote) }
@@ -383,7 +383,7 @@ private func contents(_ dir: URL) -> [String: Data] {
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: f)
+    let installer = ThemeInstaller(root: root, http: f, trasher: FakeTrasher())
     try await installer.install(t)
     let dir = try await installer.install(t)
     #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 4)
@@ -396,7 +396,7 @@ private func contents(_ dir: URL) -> [String: Data] {
     let dir = root.appendingPathComponent("HANCORE-linux/Last Horizon")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try Data().write(to: dir.appendingPathComponent(".DS_Store"))
-    try await ThemeInstaller(root: root, http: f).install(t)
+    try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { !$0.hasPrefix(".") }.count == 4)
 }
 
@@ -407,7 +407,7 @@ private func contents(_ dir: URL) -> [String: Data] {
         let root = tempDir()
         let json = root.appendingPathComponent("themes.json")
         try Data(bad.utf8).write(to: json)
-        await #expect(throws: InstallError.themesFileUnreadable, "\(bad)") { try await ThemeInstaller(root: root, http: f).install(t) }
+        await #expect(throws: InstallError.themesFileUnreadable, "\(bad)") { try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t) }
         #expect(try Data(contentsOf: json) == Data(bad.utf8))
         #expect(f.requests.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["themes.json"])

@@ -8,7 +8,7 @@ import Testing
     let f = lhFake()
     f.failing = [rawBase + "backgrounds/BG1.jpeg"]
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: f)
+    let installer = ThemeInstaller(root: root, http: f, trasher: FakeTrasher())
     let listing = ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux")
     let remote = try await installer.inspect(listing)
     await #expect(throws: InstallError.self) { _ = try await installer.install(remote) }
@@ -18,7 +18,7 @@ import Testing
 
 @Test func cancelledInstallLeavesNothing() async throws {
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: lhFake())
+    let installer = ThemeInstaller(root: root, http: lhFake(), trasher: FakeTrasher())
     let listing = ThemeListing(repo: lhRepo, name: "Last Horizon", author: "HANCORE-linux")
     let remote = try await installer.inspect(listing)
     let task = Task {

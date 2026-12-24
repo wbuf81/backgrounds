@@ -64,7 +64,7 @@ struct ThemeUpdatesTests {
         let t = tokyoNight(commit: oldCommit)
         let (fake, _) = catalogFake(t)
         let root = tempDir()
-        let dir = try await ThemeInstaller(root: root, http: fake).install(t)
+        let dir = try await ThemeInstaller(root: root, http: fake, trasher: FakeTrasher()).install(t)
         #expect(dir.lastPathComponent == "Tokyo Night")
         // A hand-made folder whose name normalizes to the same themes.json key, holding a same-named picture.
         let hand = root.appendingPathComponent("bjarneo/tokyo-night")
@@ -105,7 +105,7 @@ struct ThemeUpdatesTests {
         let t = tokyoNight(commit: oldCommit)
         let (fake, _) = catalogFake(t)
         await #expect(throws: InstallError.alreadyInLibrary("bjarneo/Tokyo Night")) {
-            try await ThemeInstaller(root: root, http: fake).install(t)
+            try await ThemeInstaller(root: root, http: fake, trasher: FakeTrasher()).install(t)
         }
         #expect(try snapshot(root) == before)
         #expect(fake.requests.isEmpty)
@@ -132,7 +132,7 @@ struct ThemeUpdatesTests {
         let t = tokyoNight(commit: oldCommit)
         let (fake, _) = catalogFake(t)
         let root = tempDir()
-        try await ThemeInstaller(root: root, http: fake).install(t)
+        try await ThemeInstaller(root: root, http: fake, trasher: FakeTrasher()).install(t)
         let json = root.appendingPathComponent("themes.json")
         let before = try Data(contentsOf: json)
         #expect(throws: UpdateError.themeMissing) {
@@ -1026,7 +1026,7 @@ private func installLH() async throws -> InstalledLH {
     let old = try lhCatalogTheme()
     let (fake, served) = catalogFake(old)
     let root = tempDir()
-    let dir = try await ThemeInstaller(root: root, http: fake).install(old)
+    let dir = try await ThemeInstaller(root: root, http: fake, trasher: FakeTrasher()).install(old)
     return InstalledLH(root: root, dir: dir, old: old, fake: fake, served: served, requestsAfterInstall: fake.requests.count)
 }
 

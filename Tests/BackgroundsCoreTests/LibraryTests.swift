@@ -80,7 +80,7 @@ import Testing
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
     let root = tempDir()
-    try await ThemeInstaller(root: root, http: f).install(t)
+    try await ThemeInstaller(root: root, http: f, trasher: FakeTrasher()).install(t)
     let themes = LibraryScanner.scan(root: root, meta: MetaIndex.load(from: root.appendingPathComponent("themes.json")),
                                      analyzer: ImageAnalyzer(cacheDir: tempDir()))
     let theme = try #require(themes.first)

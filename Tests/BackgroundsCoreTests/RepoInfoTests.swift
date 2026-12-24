@@ -76,7 +76,7 @@ final class MutableClock: @unchecked Sendable { var now = Date(timeIntervalSince
                                name: "Last Horizon", author: "HANCORE-linux",
                                page: page, blurb: "A fleeting vision of twilight & more.")
     let root = tempDir()
-    let installer = ThemeInstaller(root: root, http: lhFake())
+    let installer = ThemeInstaller(root: root, http: lhFake(), trasher: FakeTrasher())
     _ = try await installer.install(try await installer.inspect(listing))
     let m = MetaIndex.load(from: root.appendingPathComponent("themes.json")).meta(source: "HANCORE-linux", folder: "Last Horizon")
     #expect(m?.marketplace == page)
