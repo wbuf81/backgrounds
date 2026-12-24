@@ -42,9 +42,10 @@ public struct CatalogWallpaper: Equatable, Hashable, Sendable {
     public static func list(repo: GitHubRepo, commit: String, paths: [String]) -> [CatalogWallpaper] {
         var taken: Set<String> = []
         return paths.compactMap { path in
-            guard let name = ThemeInstaller.localName(for: path, taken: taken) else { return nil }
+            guard let name = ThemeInstaller.localName(for: path, taken: taken),
+                  let url = ThemeInstaller.rawURL(repo, ref: commit, path: path) else { return nil }
             taken.insert(name)
-            return CatalogWallpaper(path: path, name: name, url: ThemeInstaller.rawURL(repo, ref: commit, path: path))
+            return CatalogWallpaper(path: path, name: name, url: url)
         }
     }
 }
@@ -65,7 +66,10 @@ public struct Catalog: Equatable, Sendable {
         guard let root = try? JSONDecoder().decode(Root.self, from: data) else { throw CatalogError.invalid }
         guard root.schemaVersion == supportedSchema else { throw CatalogError.unsupportedSchema(root.schemaVersion) }
         guard let list = root.themes else { throw CatalogError.invalid }
+        var seen: Set<String> = []
+        // A slug is a theme's identity (grid ids, bookmarks, cache keys): the first entry with it wins.
         let themes = list.compactMap { $0.entry?.theme }.filter { !$0.archived && !$0.theme.wallpaperPaths.isEmpty }
+            .filter { seen.insert($0.theme.slug).inserted }
         if !list.isEmpty && themes.isEmpty { throw CatalogError.invalid }
         return Catalog(generatedAt: root.generatedAt.flatMap(parseDate), themes: themes.map(\.theme))
     }

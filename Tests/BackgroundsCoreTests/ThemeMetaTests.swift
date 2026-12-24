@@ -23,3 +23,11 @@ func fixtureURL(_ name: String) -> URL {
     let idx = MetaIndex.load(from: URL(fileURLWithPath: "/nonexistent/themes.json"))
     #expect(idx.meta(source: "bjarneo", folder: "Nord") == nil)
 }
+
+@Test func oneBadEntryBlanksOnlyItself() throws {
+    let json = #"{"s": {"Good": {"display": "Good"}, "Bad": {"colors": "not a list"}}, "weird": "text", "t": {"X": {"light": true}}}"#
+    let idx = try MetaIndex(data: Data(json.utf8))
+    #expect(idx.meta(source: "s", folder: "Good")?.display == "Good")
+    #expect(idx.meta(source: "s", folder: "Bad") == nil)
+    #expect(idx.meta(source: "t", folder: "X")?.light == true)
+}

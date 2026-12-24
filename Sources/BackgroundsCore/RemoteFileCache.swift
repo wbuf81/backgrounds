@@ -11,9 +11,12 @@ public actor RemoteFileCache {
         self.http = http
     }
 
+    /// A key names one visible file in the cache folder: not empty, no "/", not hidden (so never "." or "..").
+    public static func isValidKey(_ key: String) -> Bool { !key.isEmpty && !key.contains("/") && !key.hasPrefix(".") }
+
     /// Downloads once into `dir/<key>`; concurrent calls for one key share a download. Throws InstallError.
     public func file(for url: URL, key: String) async throws -> URL {
-        guard !key.isEmpty, !key.contains("/"), !key.contains("..") else { throw InstallError.network("Bad cache key") }
+        guard Self.isValidKey(key) else { throw InstallError.network("Bad cache key") }
         let dest = dir.appendingPathComponent(key)
         if FileManager.default.fileExists(atPath: dest.path) { return dest }
         if let running = inFlight[key] { return try await running.value }

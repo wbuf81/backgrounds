@@ -65,7 +65,7 @@ public final class SettingsStore: @unchecked Sendable {
         set { write(newValue, Self.discoverKey) }
     }
 
-    /// Discover bookmarks.
+    /// Discover bookmarks, followed artists and release-alert state.
     public var follow: FollowState {
         get { read(Self.followKey) ?? FollowState() }
         set { write(newValue, Self.followKey) }

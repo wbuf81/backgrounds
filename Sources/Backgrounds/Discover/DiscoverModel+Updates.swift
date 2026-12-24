@@ -54,7 +54,7 @@ extension DiscoverModel {
         guard app.themesRoot == root else { return }
         let themes = app.themes
         let links = await Task.detached(priority: .utility) { LibraryLinks(themes: themes, catalog: catalog) }.value
-        guard catalog == self.catalog else { reconcileQueued = true; return }
+        guard catalog == self.catalog, app.root == root else { reconcileQueued = true; return }
         setLinks(links)
 
         // Tree hashes only for updatable themes whose commit changed and that have records to compare,

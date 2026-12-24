@@ -140,9 +140,7 @@ public actor ThemeInstaller {
         return try await perform(repo: theme.repo, ref: theme.commit, paths: theme.wallpaperPaths, colorsPath: "colors.toml",
                                  dest: dest, slug: theme.slug, progress: progress,
                           store: { path, data, staging, records in
-            var taken = Set(records.compactMap(\.local))
-            guard let local = Self.localName(for: path, taken: taken) else { return nil }
-            taken.insert(local)
+            guard let local = Self.localName(for: path, taken: Set(records.compactMap(\.local))) else { return nil }
             guard let data else { return .record(InstalledFile(path: path, sha: nil, local: nil)) }
             let sha = gitBlobSHA(data)
             guard Self.isImage(data) else { return .record(InstalledFile(path: path, sha: sha, local: nil)) }
@@ -178,14 +176,9 @@ public actor ThemeInstaller {
         }
     }
 
-    public static func rawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL {
-        let encoded = path.split(separator: "/").map(encodeComponent).joined(separator: "/")
-        return URL(string: "https://raw.githubusercontent.com/\(repo.owner)/\(repo.name)/\(ref)/\(encoded)")!
-    }
-
-    /// `rawURL` without force-unwrapping: owner, name, ref and every path component percent-encoded.
-    /// Nil only if no URL can be made; same result as `rawURL` for ordinary repos and refs.
-    static func checkedRawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL? {
+    /// `https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`, owner, name, ref and every path component
+    /// percent-encoded. Nil when any of them is empty (no URL for it can be made).
+    public static func rawURL(_ repo: GitHubRepo, ref: String, path: String) -> URL? {
         let comps = [repo.owner, repo.name, ref] + path.split(separator: "/").map(String.init)
         guard !comps.contains(where: \.isEmpty) else { return nil }
         return URL(string: "https://raw.githubusercontent.com/" + comps.map(encodeComponent).joined(separator: "/"))
@@ -221,8 +214,11 @@ public actor ThemeInstaller {
             try Task.checkCancellation()
             progress?(i, paths.count)
             var data: Data?
-            do { data = try await fetch(Self.rawURL(repo, ref: ref, path: path)) }
-            catch InstallError.notFound { data = nil }
+            // A path no URL can be made for is skipped like a missing file.
+            do {
+                guard let url = Self.rawURL(repo, ref: ref, path: path) else { throw InstallError.notFound }
+                data = try await fetch(url)
+            } catch InstallError.notFound { data = nil }
             catch { try Task.checkCancellation(); throw error }
             switch try store(path, data, staging, records) {
             case nil: break
@@ -235,7 +231,7 @@ public actor ThemeInstaller {
         guard saved > 0 else { throw InstallError.noWallpapers }
 
         var colors = ThemeColors(toml: "")
-        if let cp = colorsPath, let data = try? await fetch(Self.rawURL(repo, ref: ref, path: cp)),
+        if let cp = colorsPath, let url = Self.rawURL(repo, ref: ref, path: cp), let data = try? await fetch(url),
            let toml = String(data: data, encoding: .utf8) {
             colors = ThemeColors(toml: toml)
         }

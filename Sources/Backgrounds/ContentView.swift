@@ -74,7 +74,7 @@ struct ContentView: View {
             let key = e.charactersIgnoringModifiers
             let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let onGrid = model.screen == .library ? model.path.isEmpty : model.discover.path.isEmpty
-            if onGrid && ((key == "/" && !typing) || (key == "f" && mods == .command)) {
+            if onGrid && ((key == "/" && !typing) || (key?.lowercased() == "f" && mods == .command)) {
                 searchFocused = true
                 return nil
             }

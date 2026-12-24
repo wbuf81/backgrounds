@@ -115,3 +115,15 @@ private func setup(etag: String = "\"v1\"") -> (CatalogStore, FakeHTTP, Clock) {
     await #expect(throws: InstallError.self) { _ = try await cache.file(for: url, key: "../x") }
     await #expect(throws: InstallError.self) { _ = try await cache.file(for: url, key: "a/b") }
 }
+
+@Test func remoteFileCacheKeysArePlainVisibleNames() async throws {
+    #expect(RemoteFileCache.isValidKey("slug-0123-a..b.jpg"))
+    for bad in ["", ".", "..", ".hidden", "../x", "a/b"] { #expect(!RemoteFileCache.isValidKey(bad), "\(bad)") }
+    let fake = FakeHTTP()
+    let url = URL(string: "https://example.com/a.png")!
+    fake.routes[url.absoluteString] = (200, [:], Data("hello".utf8))
+    let cache = RemoteFileCache(dir: tempDir(), http: fake)
+    #expect(try Data(contentsOf: try await cache.file(for: url, key: "a..b.jpg")) == Data("hello".utf8))
+    await #expect(throws: InstallError.self) { _ = try await cache.file(for: url, key: ".") }
+    await #expect(throws: InstallError.self) { _ = try await cache.file(for: url, key: ".x") }
+}

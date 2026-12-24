@@ -351,7 +351,7 @@ public actor ThemeUpdater {
         let fetchPaths = Self.unique(diff.added + diff.changed)
         var urls: [URL] = []
         for path in fetchPaths {
-            guard let url = ThemeInstaller.checkedRawURL(entry.repo, ref: entry.commit, path: path) else {
+            guard let url = ThemeInstaller.rawURL(entry.repo, ref: entry.commit, path: path) else {
                 throw UpdateError.badPath(path)
             }
             urls.append(url)

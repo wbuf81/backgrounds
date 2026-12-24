@@ -71,7 +71,7 @@ struct Toast: Identifiable, Equatable {
     private(set) lazy var updater = ThemeUpdater(root: root)
     /// Wallpaper hashes of a theme repo at a commit, from GitHub, cached on disk per commit.
     let treeHashes = TreeHashes(cacheDir: caches.appendingPathComponent("trees"))
-    /// Created the first time Discover opens.
+    /// Created by the first library scan, which reconciles it with the cached catalog.
     private(set) lazy var discover = DiscoverModel(app: self)
     /// The marketplace catalog and install counts, cached on disk.
     let catalogStore = CatalogStore(cacheDir: caches.appendingPathComponent("catalog"))
@@ -232,12 +232,6 @@ struct Toast: Identifiable, Equatable {
     func updateAvailable(for theme: Theme) -> Bool {
         guard let slug = discover.links.updatable[theme.key] else { return false }
         return discover.updates[slug] != nil && discover.updateTarget(slug) == theme.key
-    }
-
-    /// Updates the theme to the cached catalog's commit, if it has an update.
-    func updateTheme(_ theme: Theme) {
-        guard updateAvailable(for: theme), let slug = discover.links.updatable[theme.key] else { return }
-        discover.update(slug)
     }
 
     /// What macOS actually says about the login item (it can need approval in System Settings).

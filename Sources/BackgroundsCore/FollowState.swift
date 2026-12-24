@@ -67,13 +67,6 @@ public struct FollowState: Codable, Equatable, Sendable {
         known = (known ?? []).union(slugs)
     }
 
-    /// New-from-followed themes not yet announced; marks them announced. Does not check `alerts`.
-    public mutating func takeUnannounced(_ catalog: Catalog) -> [CatalogTheme] {
-        let fresh = newFromFollowed(catalog).filter { !announced.contains($0.slug) }
-        announced.formUnion(fresh.map(\.slug))
-        return fresh
-    }
-
     /// A release-alert check's first step: on a successful load, notes it and returns the new-from-followed themes
     /// not announced yet. Nothing is marked announced here; see `recordPost`. A failed load (even one that fell
     /// back to the cached copy) returns nil and changes nothing.

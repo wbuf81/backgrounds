@@ -104,16 +104,6 @@ struct FollowStateTests {
         #expect(f.newFromFollowed(catalog(ct("one", author: "Ann"))).isEmpty)
     }
 
-    @Test func takeUnannouncedReturnsEachThemeOnce() {
-        var f = FollowState()
-        f.follow("Ann", catalog: catalog())
-        let c = catalog(ct("two", author: "Ann"))
-        #expect(f.takeUnannounced(c).map(\.slug) == ["two"])
-        #expect(f.takeUnannounced(c).isEmpty)
-        #expect(f.newFromFollowed(c).map(\.slug) == ["two"])
-        #expect(f.announced == ["two"])
-    }
-
     @Test func unfollowingLastArtistTurnsAlertsOff() {
         var f = FollowState()
         let c = catalog(ct("one", author: "Ann"))

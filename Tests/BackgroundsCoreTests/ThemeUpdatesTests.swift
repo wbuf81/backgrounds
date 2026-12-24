@@ -770,7 +770,7 @@ struct ThemeUpdatesTests {
         let s = try await installLH()
         let entry = bumped(s.old, paths: s.old.wallpaperPaths + ["backgrounds/BG5.png"])
         serve(s.fake, entry, "backgrounds/BG5.png", imageData(gray: 0.95))
-        s.fake.routes[ThemeInstaller.rawURL(entry.repo, ref: entry.commit, path: "backgrounds/BG2.png").absoluteString] =
+        s.fake.routes[ThemeInstaller.rawURL(entry.repo, ref: entry.commit, path: "backgrounds/BG2.png")!.absoluteString] =
             (500, [:], Data())
         let before = try snapshot(s.root)
         let trasher = FakeTrasher()
@@ -1041,7 +1041,7 @@ private func bumped(_ t: CatalogTheme, paths: [String], commit: String = newComm
 }
 
 private func serve(_ fake: FakeHTTP, _ entry: CatalogTheme, _ path: String, _ data: Data) {
-    fake.routes[ThemeInstaller.rawURL(entry.repo, ref: entry.commit, path: path).absoluteString] = (200, [:], data)
+    fake.routes[ThemeInstaller.rawURL(entry.repo, ref: entry.commit, path: path)!.absoluteString] = (200, [:], data)
 }
 
 private func scanned(_ root: URL) throws -> Theme {

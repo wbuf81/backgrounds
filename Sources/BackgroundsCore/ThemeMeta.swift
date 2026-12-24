@@ -43,13 +43,24 @@ public struct ThemeMeta: Codable, Sendable, Equatable {
 public struct MetaIndex: Sendable {
     private let bySource: [String: [String: ThemeMeta]]
 
+    /// Throws only when the file isn't a JSON object. An entry (or a whole source) that can't be read is left out
+    /// on its own, so one typo doesn't blank every theme's metadata.
     public init(data: Data) throws {
-        bySource = try JSONDecoder().decode([String: [String: ThemeMeta]].self, from: data)
+        struct Entry: Decodable {
+            let meta: ThemeMeta?
+            init(from decoder: Decoder) throws { meta = try? ThemeMeta(from: decoder) }
+        }
+        struct Source: Decodable {
+            let entries: [String: Entry]?
+            init(from decoder: Decoder) throws { entries = try? [String: Entry](from: decoder) }
+        }
+        bySource = try JSONDecoder().decode([String: Source].self, from: data)
+            .compactMapValues { $0.entries?.compactMapValues(\.meta) }
     }
 
     private init() { bySource = [:] }
 
-    /// Loads the index, or an empty one if the file is missing or invalid.
+    /// Loads the index, or an empty one if the file is missing or not a JSON object.
     public static func load(from url: URL) -> MetaIndex {
         guard let data = try? Data(contentsOf: url), let idx = try? MetaIndex(data: data) else { return MetaIndex() }
         return idx

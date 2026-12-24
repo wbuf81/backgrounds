@@ -78,3 +78,11 @@ import Foundation
     #expect(t.hasVideo && t.totalBytes == 0)
     #expect(t.thumb == nil && t.preview?.absoluteString == "https://cdn.example.com/p.webp")
 }
+
+@Test func aDuplicateSlugKeepsTheFirstEntry() throws {
+    func entry(_ name: String) -> String {
+        #"{"slug":"dup","name":"\#(name)","repo":"https://github.com/o/\#(name)","commit":"0123456789abcdef0123456789abcdef01234567","installed_files":["backgrounds/a.png"]}"#
+    }
+    let c = try Catalog.parse(Data(#"{"schema_version":1,"themes":[\#(entry("first")),\#(entry("second"))]}"#.utf8))
+    #expect(c.themes.map(\.name) == ["first"])
+}

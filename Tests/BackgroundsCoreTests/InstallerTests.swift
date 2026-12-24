@@ -227,9 +227,9 @@ func lhFake() -> FakeHTTP {
 
 @Test func rawURLPinsCommitAndEncodesPath() {
     let r = GitHubRepo(owner: "o", name: "r")
-    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/a b#1%.jpg").absoluteString
+    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/a b#1%.jpg")!.absoluteString
             == "https://raw.githubusercontent.com/o/r/abc123/backgrounds/a%20b%231%25.jpg")
-    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/日本.png").absoluteString.contains("%E6%97%A5%E6%9C%AC.png"))
+    #expect(ThemeInstaller.rawURL(r, ref: "abc123", path: "backgrounds/日本.png")!.absoluteString.contains("%E6%97%A5%E6%9C%AC.png"))
 }
 
 @Test func localNamesAreSafe() {
@@ -251,9 +251,9 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     for (i, p) in t.wallpaperPaths.enumerated() {
         let d = imageData(gray: 0.2 + CGFloat(i) * 0.15)
         served[p] = d
-        f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: p).absoluteString] = (200, [:], d)
+        f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: p)!.absoluteString] = (200, [:], d)
     }
-    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: "colors.toml").absoluteString] =
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: "colors.toml")!.absoluteString] =
         (200, [:], try! Data(contentsOf: fixtureURL("colors-lasthorizon.toml")))
     return (f, served)
 }
@@ -292,7 +292,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
     let (f, _) = catalogFake(t)
     let html = Data("<html>nope</html>".utf8)
     let bad = t.wallpaperPaths[0]
-    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: bad).absoluteString] = (200, [:], html)
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: bad)!.absoluteString] = (200, [:], html)
     let root = tempDir()
     let folder = try await ThemeInstaller(root: root, http: f).install(t)
     let files = try #require(MetaIndex.load(from: root.appendingPathComponent("themes.json"))
@@ -305,7 +305,7 @@ func catalogFake(_ t: CatalogTheme) -> (FakeHTTP, [String: Data]) {
 @Test func failedDownloadAddsNothing() async throws {
     let t = try lhCatalogTheme()
     let (f, _) = catalogFake(t)
-    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: t.wallpaperPaths[2]).absoluteString] = (500, [:], Data())
+    f.routes[ThemeInstaller.rawURL(t.repo, ref: t.commit, path: t.wallpaperPaths[2])!.absoluteString] = (500, [:], Data())
     let root = tempDir()
     let installer = ThemeInstaller(root: root, http: f)
     await #expect(throws: InstallError.http(500)) { try await installer.install(t) }

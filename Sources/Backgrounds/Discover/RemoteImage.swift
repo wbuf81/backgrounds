@@ -40,7 +40,12 @@ struct RemoteImage: View {
                 guard let url else { return }
                 let file = await RemoteImages.file(for: url, key: cacheKey, cache: model.remoteFiles)
                 var img: CGImage?
-                if let file { img = await model.thumbs.thumbnail(for: file, maxPixel: maxPixel) }
+                if let file {
+                    img = await model.thumbs.thumbnail(for: file, maxPixel: maxPixel)
+                    // Something that isn't an image (an error page served with 200) must not stay cached, or Retry
+                    // and every later visit would fail until the commit changes.
+                    if img == nil { try? FileManager.default.removeItem(at: file) }
+                }
                 guard !Task.isCancelled else { return }
                 if let img { withAnimation(.easeOut(duration: 0.2)) { image = img } } else { failed = true }
             }
@@ -64,12 +69,15 @@ struct LoadFailed: View {
 
 /// Local copies of remote images, in the shared cache folder.
 @MainActor enum RemoteImages {
-    static func local(_ key: String) -> URL { AppModel.remoteDir.appendingPathComponent(key) }
+    /// Where `key` is cached; nil for a key the cache would refuse.
+    static func local(_ key: String) -> URL? {
+        RemoteFileCache.isValidKey(key) ? AppModel.remoteDir.appendingPathComponent(key) : nil
+    }
 
     /// The local copy, downloading it if needed. Downloads wait their turn so a fast scroll doesn't open
     /// hundreds of connections; a tile that scrolls away before its turn never downloads.
     static func file(for url: URL, key: String, cache: RemoteFileCache) async -> URL? {
-        let local = local(key)
+        guard let local = local(key) else { return nil }
         if FileManager.default.fileExists(atPath: local.path) { return local }
         await DownloadGate.shared.enter()
         let file = Task.isCancelled ? nil : try? await cache.file(for: url, key: key)
@@ -191,6 +199,9 @@ struct RemoteViewer: View {
         }.value
         guard !Task.isCancelled else { return }
         full = original
-        if original == nil && preview == nil { failed = true }
+        if original == nil && preview == nil {
+            failed = true
+            try? FileManager.default.removeItem(at: file)   // not an image: let Retry download it again
+        }
     }
 }
