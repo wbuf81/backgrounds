@@ -1,8 +1,8 @@
 name: Tests
 
+# Pushes are tested on the developer's Mac by .githooks/pre-push. GitHub's macos-26
+# runners are often unavailable, and a job no runner picks up is reported as a failure.
 on:
-  push:
-    branches: ['**']   # not tags: a release tag points at a commit main already tested
   pull_request:
   workflow_dispatch:
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs the test suite before every push; a failure stops the push.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+# Skip it for one push:       git push --no-verify
+cd "$(git rev-parse --show-toplevel)" || exit 1
+echo "pre-push: running swift test…"
+if ! out=$(swift test 2>&1); then
+  printf '%s\n' "$out" | tail -40
+  echo "pre-push: tests failed, push stopped." >&2
+  exit 1
+fi
+printf '%s\n' "$out" | tail -1

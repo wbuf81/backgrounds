@@ -152,6 +152,8 @@ cd backgrounds
 scripts/build.sh        # builds a release, installs /Applications/Backgrounds.app and opens it
 ```
 
+To run the tests before every push, turn on the repo's git hook once: `git config core.hooksPath .githooks`.
+
 ### Updates
 
 Backgrounds checks GitHub for a new release once a day. When there is one, an **Update** button appears in the toolbar
